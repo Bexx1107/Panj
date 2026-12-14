@@ -417,13 +417,10 @@
       </div>`;
   };
 
-  const draftRow = () => '<div class="row conv-row conv-row--draft" aria-current="page"><span class="row-title">Nov pogovor</span></div>';
-
   const renderSidebar = () => {
     const q = ui.query.trim().toLowerCase();
     const match = (c) => !q || c.title.toLowerCase().includes(q);
     const byTime = (a, b) => b.updated - a.updated;
-    const isDraft = state.activeId === null;
     const activeProjId = (activeConv() ? activeConv().projectId : state.draftProjectId) || null;
     let html = '';
     let shownAny = false;
@@ -438,7 +435,6 @@
       if (q && !shown.length && !nameHit) return;
       shownAny = true;
       const open = q ? true : p.open;
-      const draftHere = isDraft && state.draftProjectId === p.id && !q;
       const editing = ui.editing && ui.editing.type === 'project' && ui.editing.id === p.id;
       const list = (q && !nameHit) ? shown : convs;
       html += `
@@ -453,7 +449,7 @@
               <button type="button" class="icon-act icon-act--danger" data-act="delete-project" data-pid="${p.id}" title="Odstrani projekt" aria-label="Odstrani projekt">${ico('trash')}</button>
             </span>`}
           </div>
-          ${open ? `<div class="conv-list">${draftHere ? draftRow() : ''}${list.map(convRow).join('')}${!list.length && !draftHere ? '<div class="row-empty">Ni pogovorov</div>' : ''}</div>` : ''}
+          ${open ? `<div class="conv-list">${list.map(convRow).join('')}${!list.length ? '<div class="row-empty">Ni pogovorov</div>' : ''}</div>` : ''}
         </div>`;
     });
 
@@ -462,11 +458,10 @@
     }
 
     const loose = state.convs.filter((c) => !c.projectId).sort(byTime).filter(match);
-    const draftLoose = isDraft && !state.draftProjectId && !q;
-    if (loose.length || draftLoose) {
+    if (loose.length) {
       shownAny = true;
       html += `<div class="side-head"><span class="sidebar-label">Brez projekta</span></div>
-        ${draftLoose ? draftRow() : ''}${loose.map(convRow).join('')}`;
+        ${loose.map(convRow).join('')}`;
     }
 
     if (q && !shownAny) {

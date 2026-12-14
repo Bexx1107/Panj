@@ -428,10 +428,6 @@ kbd {
   font-weight: 600;
 }
 
-.conv-row--draft .row-title {
-  font-style: italic;
-}
-
 .row-count,
 .row-time {
   font-size: 0.68rem;
