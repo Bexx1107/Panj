@@ -1,0 +1,6 @@
+*.exe
+daemon/panjd
+daemon/panjd.exe
+.panj/
+.DS_Store
+Thumbs.db
