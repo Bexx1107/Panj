@@ -823,3 +823,25 @@ func TestThinkStreamParser_StreamingIncrementalAndIAmPrefix(t *testing.T) {
 		t.Errorf("expected content to start cleanly in Slovenian without English leak, got: %q", c2)
 	}
 }
+
+func TestThinkStreamParser_PlainThoughtFollowedByToolCall(t *testing.T) {
+	sample := "thought\nUporabnik sprašuje po trenutnem vremenu v Ljubljani.\n<tool_call>{\"name\": \"web_search\", \"arguments\": {\"query\": \"vreme v Ljubljani\"}}</tool_call>"
+	p := NewThinkStreamParser(StreamCallbacks{})
+	for i := 0; i < len(sample); i += 5 {
+		end := i + 5
+		if end > len(sample) {
+			end = len(sample)
+		}
+		p.FeedContent(sample[i:end])
+	}
+	content, thinking := p.Result()
+	if !strings.Contains(thinking, "Uporabnik sprašuje po trenutnem vremenu v Ljubljani.") {
+		t.Errorf("expected Slovenian reasoning in thinking, got: %q", thinking)
+	}
+	if strings.Contains(thinking, "<tool_call>") {
+		t.Errorf("tool_call must not remain inside thinking, got: %q", thinking)
+	}
+	if !strings.HasPrefix(content, "<tool_call>") || !strings.Contains(content, `"web_search"`) {
+		t.Errorf("expected content to start with <tool_call> web_search payload, got: %q", content)
+	}
+}

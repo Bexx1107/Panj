@@ -627,8 +627,15 @@ func (hm *HarnessManager) RunAgentTurn(ctx context.Context, req ChatTurnRequest)
 		hm.liveMu.Unlock()
 
 		// #6 Named Recovery Ladder: Extract tool calls emitted in raw text / markdown blocks
-		if len(res.ToolCalls) == 0 && strings.TrimSpace(res.Content) != "" {
-			if extracted := tools.ExtractToolCallsFromText(res.Content); len(extracted) > 0 {
+		if len(res.ToolCalls) == 0 {
+			var extracted []tools.ExtractedToolCall
+			if strings.TrimSpace(res.Content) != "" {
+				extracted = tools.ExtractToolCallsFromText(res.Content)
+			}
+			if len(extracted) == 0 && strings.TrimSpace(res.Content) == "" && strings.TrimSpace(thoughtContent) != "" {
+				extracted = tools.ExtractToolCallsFromText(thoughtContent)
+			}
+			if len(extracted) > 0 {
 				for idx, ext := range extracted {
 					res.ToolCalls = append(res.ToolCalls, llm.ToolCall{
 						ID:        fmt.Sprintf("call_text_%d_%d", iter, idx),
@@ -714,7 +721,7 @@ func (hm *HarnessManager) RunAgentTurn(ctx context.Context, req ChatTurnRequest)
 					consecutiveTextNudges++
 					nudgePrompt := fmt.Sprintf("[System Guidance]: You provided intermediate commentary without invoking any tools. In autonomous mode, you must not narrate your intent without acting. If you need to inspect files, execute commands, or edit code, CALL THE RELEVANT TOOL IMMEDIATELY now. If you are completely finished, provide your final response directly answering the user's request (%q) without mentioning this system guidance.", truncateStr(req.Prompt, 240))
 					if isEmptyTurn {
-						nudgePrompt = fmt.Sprintf("[System Guidance]: Your previous response was empty. Please invoke the required tool (such as `browser_use`, `web_search`, or `read_url`) immediately now, or write your complete user-facing answer to the user's request (%q).", truncateStr(req.Prompt, 240))
+						nudgePrompt = fmt.Sprintf("[System Guidance]: Your previous response was empty. Please invoke the required tool (such as `web_search` or `read_url`) immediately now, or write your complete user-facing answer to the user's request (%q).", truncateStr(req.Prompt, 240))
 					}
 					messages = append(messages, llm.Message{
 						Role:     "assistant",

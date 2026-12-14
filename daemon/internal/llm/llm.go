@@ -578,6 +578,8 @@ var thoughtTagPrefixes = []string{
 	"<|/thought|>",
 	"⸢CHANNEL⸥thought",
 	"⸢/CHANNEL⸥",
+	"<tool_call>",
+	"<|tool_call",
 	openThinkTag,
 	closeThinkTag,
 }
@@ -765,6 +767,21 @@ func (p *ThinkStreamParser) drainPlainThought(flush bool) {
 				p.FeedThinking(p.plainBuf[:idx])
 			}
 			p.plainBuf = p.plainBuf[idx+len(closeThinkTag):]
+			switchToContent()
+			return
+		}
+
+		tcIdx := -1
+		for _, tag := range []string{"<tool_call>", "<|tool_call"} {
+			if idx := strings.Index(p.plainBuf, tag); idx != -1 && (tcIdx == -1 || idx < tcIdx) {
+				tcIdx = idx
+			}
+		}
+		if tcIdx != -1 {
+			if tcIdx > 0 {
+				p.FeedThinking(p.plainBuf[:tcIdx])
+			}
+			p.plainBuf = p.plainBuf[tcIdx:]
 			switchToContent()
 			return
 		}
