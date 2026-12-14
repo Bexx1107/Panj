@@ -56,12 +56,41 @@
       </div>`;
   };
 
-  const partHtml = (p) => {
+  const stepsSummary = (items) => {
+    const n = items.length;
+    const countLabel = `${n} ${P.u.plural(n, 'dejanje', 'dejanji', 'dejanja', 'dejanj')}`;
+    const counts = {};
+    items.forEach((st) => { counts[st.k] = (counts[st.k] || 0) + 1; });
+    const verbs = [
+      ['read', 'prebrala'],
+      ['search', 'iskala'],
+      ['edit', 'uredila'],
+      ['run', 'zagnala'],
+      ['list', 'pregledala'],
+    ];
+    const details = verbs.filter(([k]) => counts[k]).map(([k, v]) => `${v} ${counts[k]}`);
+    return details.length ? `${countLabel} · ${details.join(', ')}` : countLabel;
+  };
+
+  const partHtml = (p, bkey, pending) => {
     switch (p.t) {
-      case 'think':
-        return `<div class="think" data-open="${live().showThinking ? 'true' : 'false'}"><button type="button" class="think-btn" data-act="toggle-think">Razmišljala ${p.sec} s ${ico('chev')}</button><div class="think-body">${md(p.text)}</div></div>`;
-      case 'steps':
-        return `<div class="steps">${p.items.map(stepHtml).join('')}</div>`;
+      case 'think': {
+        const isOpen = live().showThinking || ui.openBlocks.has(bkey);
+        const label = pending ? 'Razmišlja …' : `Razmišljala ${p.sec} s`;
+        return `<div class="think" data-open="${isOpen ? 'true' : 'false'}"><button type="button" class="think-btn" data-act="toggle-think" data-bkey="${esc(bkey)}">${esc(label)} ${ico('chev')}</button><div class="think-body">${md(p.text)}</div></div>`;
+      }
+      case 'steps': {
+        const isOpen = ui.openBlocks.has(bkey);
+        return `
+          <div class="steps-wrap" data-open="${isOpen ? 'true' : 'false'}">
+            <button type="button" class="steps-toggle" data-act="toggle-steps-group" data-bkey="${esc(bkey)}">${ico('sliders')}<span>${esc(stepsSummary(p.items))}</span>${ico('chev')}</button>
+            <div class="steps">${p.items.map(stepHtml).join('')}</div>
+          </div>`;
+      }
+      case 'h':
+        return `<h3 class="prose-h prose-h--${p.level || 2}">${md(p.text)}</h3>`;
+      case 'hr':
+        return '<hr class="prose-hr" />';
       case 'p':
         return `<div class="prose"><p>${md(p.text)}</p></div>`;
       case 'stopped':
@@ -70,8 +99,11 @@
         return `<div class="facts">${p.items.map(([k, v, c]) => `<div class="fact ${c}"><span class="fact-k">${esc(k)}</span><span class="fact-v">${esc(v)}</span></div>`).join('')}</div>`;
       case 'table':
         return `<div class="g-table-wrap"><table class="g-table"><thead><tr>${p.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${p.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-      case 'list':
-        return `<ul class="prose prose-list">${p.items.map((i) => `<li>${md(i)}</li>`).join('')}</ul>`;
+      case 'list': {
+        const tag = p.ordered ? 'ol' : 'ul';
+        const cls = p.ordered ? 'prose prose-list prose-list--ol' : 'prose prose-list';
+        return `<${tag} class="${cls}">${p.items.map((i) => `<li>${md(i)}</li>`).join('')}</${tag}>`;
+      }
       case 'quote':
         return `<blockquote class="quote">${md(p.text)}</blockquote>`;
       case 'code':
@@ -128,13 +160,14 @@
     const hasPending = c.changes.some((ch) => ch.state === 'pending');
     const isLast = idx === c.messages.length - 1;
     let body;
+    const renderParts = (parts, isPending) => (parts || []).map((p, pi) => partHtml(p, `${c.id}:${idx}:${p.t}:${pi}`, isPending)).join('');
     if (m.pending) {
-      const liveParts = (m.parts && m.parts.length) ? m.parts.map(partHtml).join('') : '';
+      const liveParts = renderParts(m.parts, true);
       const appr = (m.approval && m.approval.state === 'pending') ? approvalHtml(m, idx) : '';
       const statusText = appr ? 'Čaka na tvojo potrditev …' : 'Razmišlja …';
       body = `${liveParts}${appr}<div class="working">${hexFlower()}<span>${statusText}</span></div>`;
     } else {
-      body = m.parts.map(partHtml).join('');
+      body = renderParts(m.parts, false);
       if (m.approval && m.approval.state === 'pending') {
         body += approvalHtml(m, idx);
       } else {

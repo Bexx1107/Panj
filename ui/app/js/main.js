@@ -98,8 +98,19 @@
 
       // Thread
       case 'toggle-think':
+      case 'toggle-steps-group': {
+        const sel = act === 'toggle-think' ? '.think' : '.steps-wrap';
+        const box = el.closest(sel);
+        const nextOpen = box.dataset.open !== 'true';
+        box.dataset.open = nextOpen ? 'true' : 'false';
+        if (el.dataset.bkey) {
+          if (nextOpen) ui.openBlocks.add(el.dataset.bkey);
+          else ui.openBlocks.delete(el.dataset.bkey);
+        }
+        return true;
+      }
       case 'toggle-step': {
-        const box = el.closest(act === 'toggle-think' ? '.think' : '.step');
+        const box = el.closest('.step');
         box.dataset.open = box.dataset.open === 'true' ? 'false' : 'true';
         return true;
       }
@@ -400,16 +411,36 @@
     P.api.stopReply();
   });
 
-  // Frameless desktop titlebar drag & double-click maximize
+  // Frameless desktop titlebar drag (4px threshold so dblclick maximizes cleanly)
   const topbarEl = $('.topbar');
   if (topbarEl) {
+    let dragOrigin = null;
     topbarEl.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || e.target.closest('button, a, input, [data-act]')) return;
-      postWindowIPC('window_drag');
+      if (e.button !== 0 || e.target.closest('button, a, input, [data-act]')) {
+        dragOrigin = null;
+        return;
+      }
+      if (e.detail >= 2) {
+        dragOrigin = null;
+        return;
+      }
+      dragOrigin = { x: e.clientX, y: e.clientY };
     });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragOrigin) return;
+      if (Math.hypot(e.clientX - dragOrigin.x, e.clientY - dragOrigin.y) >= 4) {
+        dragOrigin = null;
+        postWindowIPC('window_drag');
+      }
+    });
+    window.addEventListener('mouseup', () => { dragOrigin = null; });
     topbarEl.addEventListener('dblclick', (e) => {
       if (e.target.closest('button, a, input, [data-act]')) return;
-      postWindowIPC('window_maximize');
+      dragOrigin = null;
+      if (!postWindowIPC('window_maximize')) {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        else document.documentElement.requestFullscreen().catch(() => {});
+      }
     });
   }
 

@@ -50,9 +50,15 @@ func TestEnsureBuiltinSkillsSeeded(t *testing.T) {
 		t.Fatalf("UserHomeDir failed: %v", err)
 	}
 
-	reaPath := filepath.Join(home, ".panj", "skills", "reverse-engineer-anything", "SKILL.md")
-	if _, err := os.Stat(reaPath); err != nil {
-		t.Fatalf("expected seeded file at %s, got error: %v", reaPath, err)
+	skillsDir := filepath.Join(home, ".panj", "skills")
+	if fi, err := os.Stat(skillsDir); err != nil || !fi.IsDir() {
+		t.Fatalf("expected skills directory at %s, got error: %v", skillsDir, err)
+	}
+	if _, err := os.Stat(filepath.Join(skillsDir, "reverse-engineer-anything")); err == nil {
+		t.Errorf("did not expect hardcoded reverse-engineer-anything skill to be seeded")
+	}
+	if _, err := os.Stat(filepath.Join(skillsDir, "browser-use")); err == nil {
+		t.Errorf("did not expect hardcoded browser-use skill to be seeded")
 	}
 }
 
@@ -81,20 +87,11 @@ Workspace skill instructions.
 		t.Fatalf("expected discovered skills, got 0")
 	}
 
-	// 1. First skill MUST be reverse-engineer-anything
-	if skills[0].Name != "reverse-engineer-anything" {
-		t.Errorf("expected first skill to be 'reverse-engineer-anything', got %q", skills[0].Name)
-	}
-	if skills[0].Scope != "preinstalled" {
-		t.Errorf("expected REA scope to be 'preinstalled', got %q", skills[0].Scope)
-	}
-	if skills[0].RepoURL != "https://github.com/morluto/rea" {
-		t.Errorf("expected REA repo_url to be 'https://github.com/morluto/rea', got %q", skills[0].RepoURL)
-	}
-
-	// 2. ws-skill should have scope "workspace"
 	foundWs := false
 	for _, s := range skills {
+		if s.Name == "reverse-engineer-anything" || s.Name == "browser-use" {
+			t.Errorf("unexpected hardcoded Unjess skill %q in Panj DiscoverSkills", s.Name)
+		}
 		if s.Name == "ws-skill" {
 			foundWs = true
 			if s.Scope != "workspace" {
@@ -150,22 +147,6 @@ func TestSaveAndDeleteSkill(t *testing.T) {
 	// Verify it's gone
 	if _, err := os.Stat(info.Path); !os.IsNotExist(err) {
 		t.Errorf("expected %s to be deleted", info.Path)
-	}
-}
-
-func TestInstallFromGitHubREA(t *testing.T) {
-	res, err := InstallFromGitHub("https://github.com/morluto/rea")
-	if err != nil {
-		t.Fatalf("InstallFromGitHub failed: %v", err)
-	}
-
-	if res["status"] != "ok" {
-		t.Errorf("expected status 'ok', got %v", res["status"])
-	}
-
-	installed, ok := res["installed"].([]string)
-	if !ok || len(installed) != 1 || installed[0] != "reverse-engineer-anything" {
-		t.Errorf("expected installed ['reverse-engineer-anything'], got %v", res["installed"])
 	}
 }
 

@@ -47,6 +47,7 @@
     editing: null, // { type: 'project'|'conv', id }
     editMsg: null, // { cid, idx }
     sugg: null, // composer suggestion popup
+    openBlocks: new Set(), // expanded thinking/steps block keys across live re-renders
   };
   let settingsDraft = null;
 

@@ -183,11 +183,47 @@
   margin: 0;
   padding-left: 20px;
   display: grid;
-  gap: 4px;
+  gap: 5px;
+}
+
+.prose-list--ol {
+  padding-left: 22px;
 }
 
 .prose-list li::marker {
   color: var(--honey-line);
+}
+
+.prose-h {
+  margin: 6px 0 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+  line-height: 1.3;
+}
+
+.prose-h--1 { font-size: 1.08rem; }
+.prose-h--2 { font-size: 0.96rem; }
+.prose-h--3 { font-size: 0.88rem; }
+.prose-h--4 { font-size: 0.84rem; }
+
+.prose-hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 4px 0;
+}
+
+.prose em {
+  font-style: italic;
+  color: var(--fg-secondary);
+}
+
+.prose a {
+  color: var(--honey-fg);
+  text-decoration: underline;
+  text-decoration-color: var(--honey-line);
+  text-underline-offset: 2px;
 }
 
 .quote {
@@ -287,6 +323,46 @@
 }
 
 .think[data-open='false'] .think-body {
+  display: none;
+}
+
+/* Collapsible tool steps group */
+.steps-wrap {
+  display: grid;
+  gap: 6px;
+}
+
+.steps-toggle {
+  justify-self: start;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surf);
+  padding: 5px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.76rem;
+  color: var(--fg-secondary);
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.steps-toggle:hover {
+  background: var(--surf-hover);
+  border-color: var(--border-strong);
+  color: var(--fg);
+}
+
+.steps-toggle .g-ico {
+  width: 13px;
+  height: 13px;
+}
+
+.steps-wrap[data-open='true'] .steps-toggle .acc-chev {
+  transform: rotate(180deg);
+}
+
+.steps-wrap[data-open='false'] .steps {
   display: none;
 }
 

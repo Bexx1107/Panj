@@ -12,6 +12,7 @@
   background: var(--sidebar-bg);
   position: relative;
   z-index: 5;
+  user-select: none;
 }
 
 .topbar-left,

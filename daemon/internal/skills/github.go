@@ -28,50 +28,6 @@ func InstallFromGitHub(repoURL string) (map[string]any, error) {
 		return nil, err
 	}
 
-	// Special fast-path for REA
-	if strings.Contains(strings.ToLower(rawURL), "morluto/rea") {
-		targetDir := filepath.Join(userSkillsDir, "reverse-engineer-anything")
-		targetSkillMD := filepath.Join(targetDir, "SKILL.md")
-		_ = os.MkdirAll(targetDir, 0755)
-
-		var instr string
-		builtinDir := findBuiltinSkillsDir()
-		copied := false
-		if builtinDir != "" {
-			srcSkillMD := filepath.Join(builtinDir, "reverse-engineer-anything", "SKILL.md")
-			if data, err := os.ReadFile(srcSkillMD); err == nil && len(data) > 0 {
-				_ = os.WriteFile(targetSkillMD, data, 0644)
-				instr = string(data)
-				copied = true
-			}
-		}
-		if !copied {
-			_ = os.WriteFile(targetSkillMD, []byte(FallbackREASkillMD), 0644)
-			instr = FallbackREASkillMD
-		}
-
-		return map[string]any{
-			"status":    "ok",
-			"success":   true,
-			"installed": []string{"reverse-engineer-anything"},
-			"skill": map[string]any{
-				"name": "reverse-engineer-anything",
-				"path": targetDir,
-			},
-			"skills": []map[string]any{
-				{
-					"name":         "reverse-engineer-anything",
-					"description":  "Inspect and analyze compiled native, managed, Electron/JavaScript, packaged, firmware, and browser artifacts with REA (morluto/rea).",
-					"triggers":     []string{"reverse engineer", "rea", "decompile", "binary analysis"},
-					"path":         targetDir,
-					"scope":        "preinstalled",
-					"repo_url":     "https://github.com/morluto/rea",
-					"instructions": instr,
-				},
-			},
-		}, nil
-	}
-
 	// Parse owner/repo and optional /tree/<branch>/<subPath> or /blob/<branch>/<subPath>
 	clean := rawURL
 	clean = strings.TrimPrefix(clean, "https://")

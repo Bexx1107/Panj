@@ -18,7 +18,7 @@ func (t *ToolExecutor) executeMCPStatus(args map[string]any) (string, bool) {
 		return fmt.Sprintf("Error reading MCP configuration: %v", err), false
 	}
 	if len(configs) == 0 {
-		return "No MCP servers configured in ~/.panj/mcp.json.\nPresets available: rea, filesystem, github, fetch.", true
+		return "No MCP servers configured in ~/.panj/mcp.json.\nPresets available: filesystem, github, fetch.", true
 	}
 
 	mgr := mcp.NewManagerWithConfig(configs, t.WorkspacePath)

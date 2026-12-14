@@ -14,9 +14,19 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
 
-  const md = (s) => esc(s)
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/`([^`]+)`/g, '<code class="inline">$1</code>');
+  const md = (s) => {
+    const codeTokens = [];
+    let out = esc(s).replace(/`([^`\n]+)`/g, (_, code) => {
+      const idx = codeTokens.push(`<code class="inline">${code}</code>`) - 1;
+      return `\x00C${idx}\x00`;
+    });
+    out = out
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[\s(])\*([^\s*][^*\n]*?)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>')
+      .replace(/\n/g, '<br />');
+    return out.replace(/\x00C(\d+)\x00/g, (_, i) => codeTokens[+i] || '');
+  };
 
   const clockNow = () => new Date().toLocaleTimeString('sl-SI', { hour: '2-digit', minute: '2-digit' });
   const fmtK = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace('.', ',')}k` : String(n));

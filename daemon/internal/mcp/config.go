@@ -29,15 +29,8 @@ type MCPPreset struct {
 	AuthTokenField string            `json:"auth_token_field,omitempty"`
 }
 
-// MCPPresets defines the 4 built-in presets in exact order.
+// MCPPresets defines the built-in presets in exact order.
 var MCPPresets = []MCPPreset{
-	{
-		Name:        "rea",
-		Command:     "npx",
-		Args:        []string{"-y", "rea-agents@latest", "mcp"},
-		Env:         map[string]string{},
-		Description: "Reverse-engineer any website, web app, or GitHub repo into structured architecture, design system & PRD docs.",
-	},
 	{
 		Name:        "filesystem",
 		Command:     "npx",

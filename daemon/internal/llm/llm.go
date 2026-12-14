@@ -555,18 +555,67 @@ const (
 	closeThinkTag = "</think>"
 )
 
-// ThinkStreamParser separates inline <think>...</think> blocks from content during streaming.
+var thinkTagReplacements = []struct {
+	from string
+	to   string
+}{
+	{"<|channel>thought\r\n", openThinkTag},
+	{"<|channel>thought\n", openThinkTag},
+	{"<|channel>thought", openThinkTag},
+	{"<channel|>", closeThinkTag},
+	{"<|thought|>", openThinkTag},
+	{"<|/thought|>", closeThinkTag},
+	{"⸢CHANNEL⸥thought\r\n", openThinkTag},
+	{"⸢CHANNEL⸥thought\n", openThinkTag},
+	{"⸢CHANNEL⸥thought", openThinkTag},
+	{"⸢/CHANNEL⸥", closeThinkTag},
+}
+
+var thoughtTagPrefixes = []string{
+	"<|channel>thought",
+	"<channel|>",
+	"<|thought|>",
+	"<|/thought|>",
+	"⸢CHANNEL⸥thought",
+	"⸢/CHANNEL⸥",
+	openThinkTag,
+	closeThinkTag,
+}
+
+type thinkParseStage int
+
+const (
+	stageInit thinkParseStage = iota
+	stagePlainThought
+	stageTagStream
+)
+
+// ThinkStreamParser separates inline <think>...</think>, Gemma-4 channel blocks,
+// and plain leading "thought\n" blocks from user-facing content during streaming.
 type ThinkStreamParser struct {
-	cb       StreamCallbacks
-	inThink  bool
-	buf      string
-	content  strings.Builder
-	thinking strings.Builder
+	cb               StreamCallbacks
+	stage            thinkParseStage
+	inThink          bool
+	buf              string
+	plainBuf         string
+	thoughtParaCount int
+	content          strings.Builder
+	thinking         strings.Builder
 }
 
 // NewThinkStreamParser creates a new ThinkStreamParser.
 func NewThinkStreamParser(cb StreamCallbacks) *ThinkStreamParser {
 	return &ThinkStreamParser{cb: cb}
+}
+
+func (p *ThinkStreamParser) emitContent(chunk string) {
+	if chunk == "" {
+		return
+	}
+	p.content.WriteString(chunk)
+	if p.cb.OnText != nil {
+		p.cb.OnText(chunk)
+	}
 }
 
 // FeedThinking feeds explicitly separated thinking tokens.
@@ -580,52 +629,199 @@ func (p *ThinkStreamParser) FeedThinking(text string) {
 	}
 }
 
-// FeedContent feeds text content chunks, extracting any <think>...</think> (or Cvetka ⸢CHANNEL⸥thought...⸢/CHANNEL⸥) blocks in real time.
+func normalizeThinkTags(s string) string {
+	for _, rep := range thinkTagReplacements {
+		if strings.Contains(s, rep.from) {
+			s = strings.ReplaceAll(s, rep.from, rep.to)
+		}
+	}
+	return s
+}
+
+func partialTagSuffixLen(s string) int {
+	keep := 0
+	for _, tag := range thoughtTagPrefixes {
+		for i := 1; i < len(tag) && i <= len(s); i++ {
+			if strings.HasPrefix(tag, s[len(s)-i:]) && i > keep {
+				keep = i
+			}
+		}
+	}
+	return keep
+}
+
+func isDirectAnswerHead(s string) bool {
+	trimmed := strings.TrimLeft(s, " \t\r\n")
+	return strings.HasPrefix(trimmed, "#") ||
+		strings.HasPrefix(trimmed, "```") ||
+		strings.HasPrefix(trimmed, "<tool_call>") ||
+		strings.HasPrefix(trimmed, "---") ||
+		strings.HasPrefix(trimmed, "- ") ||
+		strings.HasPrefix(trimmed, "* ")
+}
+
+func isThoughtParagraph(para string) bool {
+	trimmed := strings.TrimSpace(para)
+	if trimmed == "" || isDirectAnswerHead(trimmed) {
+		return false
+	}
+	lower := strings.ToLower(trimmed)
+	prefixes := []string{
+		"the user", "user ", "i should", "i need", "i will", "i can", "i'll", "i'm ",
+		"let me", "let's", "no tools", "first,", "second,", "wait,", "okay,",
+		"now i", "looking at", "since the user", "this is a", "according to",
+		"we need", "we should", "to answer this", "my role", "check if",
+	}
+	for _, pref := range prefixes {
+		if strings.HasPrefix(lower, pref) {
+			return true
+		}
+	}
+	markers := []string{
+		"in slovenian", "without tools", "friendly response", "tool_call", "system prompt",
+	}
+	for _, mk := range markers {
+		if strings.Contains(lower, mk) {
+			return true
+		}
+	}
+	return false
+}
+
+// FeedContent feeds text content chunks, extracting any <think>...</think>, channel, or plain thought blocks in real time.
 func (p *ThinkStreamParser) FeedContent(text string) {
 	if text == "" {
 		return
 	}
-	p.buf += text
-	if strings.Contains(p.buf, "⸢CHANNEL⸥thought") {
-		p.buf = strings.ReplaceAll(p.buf, "⸢CHANNEL⸥thought\n", openThinkTag)
-		p.buf = strings.ReplaceAll(p.buf, "⸢CHANNEL⸥thought", openThinkTag)
-	}
-	if strings.Contains(p.buf, "⸢/CHANNEL⸥") {
-		p.buf = strings.ReplaceAll(p.buf, "⸢/CHANNEL⸥", closeThinkTag)
+	p.buf = normalizeThinkTags(p.buf + text)
+
+	if p.stage == stageInit {
+		trimmed := strings.TrimLeft(p.buf, " \t\r\n")
+		if trimmed == "" {
+			return
+		}
+		if strings.HasPrefix(trimmed, "thought\r\n") || strings.HasPrefix(trimmed, "thought\n") || strings.HasPrefix(trimmed, "thought ") {
+			p.buf = ""
+			after := strings.TrimPrefix(trimmed, "thought")
+			after = strings.TrimPrefix(after, "\r\n")
+			after = strings.TrimPrefix(after, "\n")
+			after = strings.TrimPrefix(after, " ")
+			p.stage = stagePlainThought
+			p.plainBuf = strings.ReplaceAll(after, "\r\n", "\n")
+			p.drainPlainThought(false)
+			return
+		}
+		// Hold briefly only if trimmed is a strict prefix of "thought\n" or of a known tag
+		if len(trimmed) <= 8 && (strings.HasPrefix("thought\n", trimmed) || strings.HasPrefix("thought ", trimmed) || strings.HasPrefix("thought\r\n", trimmed)) {
+			return
+		}
+		if partialTagSuffixLen(trimmed) == len(trimmed) {
+			return
+		}
+		p.stage = stageTagStream
 	}
 
+	if p.stage == stagePlainThought {
+		p.plainBuf += strings.ReplaceAll(p.buf, "\r\n", "\n")
+		p.buf = ""
+		p.drainPlainThought(false)
+		return
+	}
+
+	p.drainTagStream()
+}
+
+func (p *ThinkStreamParser) drainPlainThought(flush bool) {
+	for len(p.plainBuf) > 0 {
+		if idx := strings.Index(p.plainBuf, closeThinkTag); idx != -1 {
+			p.FeedThinking(p.plainBuf[:idx])
+			rest := p.plainBuf[idx+len(closeThinkTag):]
+			p.plainBuf = ""
+			p.stage = stageTagStream
+			p.inThink = false
+			p.buf = rest
+			p.drainTagStream()
+			return
+		}
+
+		// After at least one thought paragraph, switch immediately to content streaming as soon as
+		// a new paragraph clearly starts with a non-thought answer head (markdown heading, code, etc.)
+		// or a complete line/80+ chars that isn't English internal reasoning.
+		if p.thoughtParaCount > 0 {
+			if isDirectAnswerHead(p.plainBuf) {
+				rest := p.plainBuf
+				p.plainBuf = ""
+				p.stage = stageTagStream
+				p.inThink = false
+				p.buf = rest
+				p.drainTagStream()
+				return
+			}
+			nl := strings.IndexByte(p.plainBuf, '\n')
+			if (nl != -1 && nl > 0 && !isThoughtParagraph(p.plainBuf[:nl])) || (nl == -1 && len(p.plainBuf) >= 96 && !isThoughtParagraph(p.plainBuf)) {
+				rest := p.plainBuf
+				p.plainBuf = ""
+				p.stage = stageTagStream
+				p.inThink = false
+				p.buf = rest
+				p.drainTagStream()
+				return
+			}
+		}
+
+		if idx := strings.Index(p.plainBuf, "\n\n"); idx != -1 {
+			para := p.plainBuf[:idx]
+			if p.thoughtParaCount == 0 || isThoughtParagraph(para) {
+				p.FeedThinking(para + "\n\n")
+				p.thoughtParaCount++
+				p.plainBuf = strings.TrimLeft(p.plainBuf[idx+2:], "\n")
+				continue
+			}
+			rest := p.plainBuf
+			p.plainBuf = ""
+			p.stage = stageTagStream
+			p.inThink = false
+			p.buf = rest
+			p.drainTagStream()
+			return
+		}
+
+		if !flush {
+			return
+		}
+
+		rem := p.plainBuf
+		p.plainBuf = ""
+		p.stage = stageTagStream
+		p.inThink = false
+		if p.thoughtParaCount == 0 && isThoughtParagraph(rem) {
+			p.FeedThinking(rem)
+		} else if isThoughtParagraph(rem) {
+			p.FeedThinking(rem)
+		} else {
+			p.emitContent(rem)
+		}
+		return
+	}
+}
+
+func (p *ThinkStreamParser) drainTagStream() {
 	for len(p.buf) > 0 {
 		if !p.inThink {
 			idx := strings.Index(p.buf, openThinkTag)
 			if idx != -1 {
 				if idx > 0 {
-					chunk := p.buf[:idx]
-					p.content.WriteString(chunk)
-					if p.cb.OnText != nil {
-						p.cb.OnText(chunk)
-					}
+					p.emitContent(p.buf[:idx])
 				}
 				p.inThink = true
 				p.buf = p.buf[idx+len(openThinkTag):]
 				continue
 			}
 
-			// Check if buffer ends with a partial prefix of "<think>"
-			keep := 0
-			for i := 1; i < len(openThinkTag) && i <= len(p.buf); i++ {
-				suffix := p.buf[len(p.buf)-i:]
-				if strings.HasPrefix(openThinkTag, suffix) {
-					keep = i
-				}
-			}
-
+			keep := partialTagSuffixLen(p.buf)
 			emitLen := len(p.buf) - keep
 			if emitLen > 0 {
-				chunk := p.buf[:emitLen]
-				p.content.WriteString(chunk)
-				if p.cb.OnText != nil {
-					p.cb.OnText(chunk)
-				}
+				p.emitContent(p.buf[:emitLen])
 				p.buf = p.buf[emitLen:]
 			}
 			break
@@ -633,33 +829,17 @@ func (p *ThinkStreamParser) FeedContent(text string) {
 			idx := strings.Index(p.buf, closeThinkTag)
 			if idx != -1 {
 				if idx > 0 {
-					chunk := p.buf[:idx]
-					p.thinking.WriteString(chunk)
-					if p.cb.OnThinking != nil {
-						p.cb.OnThinking(chunk)
-					}
+					p.FeedThinking(p.buf[:idx])
 				}
 				p.inThink = false
 				p.buf = p.buf[idx+len(closeThinkTag):]
 				continue
 			}
 
-			// Check if buffer ends with a partial prefix of "</think>"
-			keep := 0
-			for i := 1; i < len(closeThinkTag) && i <= len(p.buf); i++ {
-				suffix := p.buf[len(p.buf)-i:]
-				if strings.HasPrefix(closeThinkTag, suffix) {
-					keep = i
-				}
-			}
-
+			keep := partialTagSuffixLen(p.buf)
 			emitLen := len(p.buf) - keep
 			if emitLen > 0 {
-				chunk := p.buf[:emitLen]
-				p.thinking.WriteString(chunk)
-				if p.cb.OnThinking != nil {
-					p.cb.OnThinking(chunk)
-				}
+				p.FeedThinking(p.buf[:emitLen])
 				p.buf = p.buf[emitLen:]
 			}
 			break
@@ -669,17 +849,32 @@ func (p *ThinkStreamParser) FeedContent(text string) {
 
 // Flush flushes any remaining buffered text.
 func (p *ThinkStreamParser) Flush() {
+	if p.stage == stageInit && len(p.buf) > 0 {
+		trimmed := strings.TrimLeft(p.buf, " \t\r\n")
+		if strings.HasPrefix(trimmed, "thought\r\n") || strings.HasPrefix(trimmed, "thought\n") || strings.HasPrefix(trimmed, "thought ") {
+			p.buf = ""
+			after := strings.TrimPrefix(trimmed, "thought")
+			after = strings.TrimPrefix(after, "\r\n")
+			after = strings.TrimPrefix(after, "\n")
+			after = strings.TrimPrefix(after, " ")
+			p.stage = stagePlainThought
+			p.plainBuf = strings.ReplaceAll(after, "\r\n", "\n")
+		} else {
+			p.stage = stageTagStream
+		}
+	}
+	if p.stage == stagePlainThought {
+		if len(p.buf) > 0 {
+			p.plainBuf += strings.ReplaceAll(p.buf, "\r\n", "\n")
+			p.buf = ""
+		}
+		p.drainPlainThought(true)
+	}
 	if len(p.buf) > 0 {
 		if p.inThink {
-			p.thinking.WriteString(p.buf)
-			if p.cb.OnThinking != nil {
-				p.cb.OnThinking(p.buf)
-			}
+			p.FeedThinking(p.buf)
 		} else {
-			p.content.WriteString(p.buf)
-			if p.cb.OnText != nil {
-				p.cb.OnText(p.buf)
-			}
+			p.emitContent(p.buf)
 		}
 		p.buf = ""
 	}

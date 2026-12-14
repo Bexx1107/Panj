@@ -721,3 +721,56 @@ func TestOllamaAPIRoutingAndCloudFallback(t *testing.T) {
 		t.Errorf("unexpected :cloud fallback result: content=%q auth=%q model=%q", resFallback.Content, seenAuth, seenModel)
 	}
 }
+
+func TestThinkStreamParser_CvetkaPlainAndChannelThought(t *testing.T) {
+	// 1. Plain leading "thought\n" emitted by llama-server when Gemma-4 channel tokens are stripped
+	sample1 := "thought\nThe user wrote \"Pozdravljena!\" in Slovenian, which means \"Hello!\".\n\nI should respond naturally in Slovenian.\n\nNo tools needed here — just a friendly response.\n\nPozdravljena! 😊\n\nSem Panj, tvoj agent za programiranje."
+	p1 := NewThinkStreamParser(StreamCallbacks{})
+	for i := 0; i < len(sample1); i += 7 {
+		end := i + 7
+		if end > len(sample1) {
+			end = len(sample1)
+		}
+		p1.FeedContent(sample1[i:end])
+	}
+	c1, th1 := p1.Result()
+	if !strings.Contains(th1, "The user wrote") || !strings.Contains(th1, "No tools needed") {
+		t.Errorf("expected English reasoning in thinking, got: %q", th1)
+	}
+	if strings.Contains(c1, "thought") || strings.Contains(c1, "The user wrote") || !strings.Contains(c1, "Pozdravljena! 😊") {
+		t.Errorf("expected clean Slovenian reply without thought leak, got: %q", c1)
+	}
+
+	// 2. Plain leading "thought\n" followed by Markdown heading answer
+	sample2 := "thought\nThe user is asking \"Kdo si?\".\n\nLet me structure a clear response.\n\n# Sem Panj v0.1.0\n\nPomagam pri kodi."
+	p2 := NewThinkStreamParser(StreamCallbacks{})
+	for i := 0; i < len(sample2); i += 5 {
+		end := i + 5
+		if end > len(sample2) {
+			end = len(sample2)
+		}
+		p2.FeedContent(sample2[i:end])
+	}
+	c2, th2 := p2.Result()
+	if !strings.Contains(th2, "Let me structure") {
+		t.Errorf("expected thinking to retain Let me structure, got: %q", th2)
+	}
+	if !strings.HasPrefix(c2, "# Sem Panj v0.1.0") {
+		t.Errorf("expected content to start at '# Sem Panj v0.1.0', got: %q", c2)
+	}
+
+	// 3. Gemma-4 <|channel>thought ... <channel|> tags split across chunks
+	sample3 := "<|channel>thought\nInternal check.<channel|>Zdravo!"
+	p3 := NewThinkStreamParser(StreamCallbacks{})
+	for i := 0; i < len(sample3); i += 3 {
+		end := i + 3
+		if end > len(sample3) {
+			end = len(sample3)
+		}
+		p3.FeedContent(sample3[i:end])
+	}
+	c3, th3 := p3.Result()
+	if strings.TrimSpace(th3) != "Internal check." || c3 != "Zdravo!" {
+		t.Errorf("unexpected channel split: content=%q thinking=%q", c3, th3)
+	}
+}

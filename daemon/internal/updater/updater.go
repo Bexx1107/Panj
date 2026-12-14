@@ -23,8 +23,8 @@ import (
 
 const (
 	CurrentVersion          = version.Current
-	DefaultUpdateURL        = "https://panj.si/releases/version.json"
-	GitHubFallbackUpdateURL = "https://raw.githubusercontent.com/Bexx1107/Unjess-Go/main/version.json"
+	DefaultUpdateURL        = "https://raw.githubusercontent.com/Bexx1107/Panj/main/version.json"
+	GitHubFallbackUpdateURL = "https://raw.githubusercontent.com/Bexx1107/Panj/main/version.json"
 )
 
 var (

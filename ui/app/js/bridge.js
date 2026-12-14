@@ -16,48 +16,116 @@
 
   const normPath = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '');
 
-  // Convert assistant markdown text into Panj thread parts (p, code, table, list, quote).
+  // Convert assistant markdown text into structured Panj thread parts.
   const markdownToParts = (raw) => {
     const text = String(raw || '').replace(/\r\n/g, '\n').trim();
     if (!text) return [];
     const parts = [];
-    const pushProse = (seg) => {
-      const blocks = seg.trim().split(/\n{2,}/);
-      for (const blk of blocks) {
-        const lines = blk.split('\n');
-        if (!lines.length) continue;
-        // GFM table (header | separator | rows)
-        if (lines.length >= 2 && lines[0].includes('|') && /^\s*\|?\s*:?-{2,}/.test(lines[1])) {
-          const splitRow = (ln) => ln.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
-          const head = splitRow(lines[0]);
-          const rows = lines.slice(2).filter((l) => l.includes('|')).map(splitRow);
-          parts.push({ t: 'table', head, rows });
-          continue;
-        }
-        // Bullet / numbered list
-        if (lines.every((l) => /^\s*(?:[-*•]|\d+\.)\s+/.test(l))) {
-          parts.push({ t: 'list', items: lines.map((l) => l.replace(/^\s*(?:[-*•]|\d+\.)\s+/, '').trim()) });
-          continue;
-        }
-        // Blockquote
-        if (lines.every((l) => /^\s*>\s?/.test(l))) {
-          parts.push({ t: 'quote', text: lines.map((l) => l.replace(/^\s*>\s?/, '')).join(' ') });
-          continue;
-        }
-        const joined = lines.join('\n').trim();
-        if (joined) parts.push({ t: 'p', text: joined });
-      }
-    };
+    const lines = text.split('\n');
+    let i = 0;
 
-    const fenceRe = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
-    let last = 0;
-    let m;
-    while ((m = fenceRe.exec(text)) !== null) {
-      if (m.index > last) pushProse(text.slice(last, m.index));
-      parts.push({ t: 'code', lang: m[1] || 'text', text: m[2].replace(/\n$/, '') });
-      last = fenceRe.lastIndex;
+    while (i < lines.length) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      if (!trimmed) { i += 1; continue; }
+
+      // Fenced code block
+      const fence = /^```([a-zA-Z0-9_-]*)\s*$/.exec(trimmed);
+      if (fence) {
+        const lang = fence[1] || 'text';
+        const codeLines = [];
+        i += 1;
+        while (i < lines.length && !/^```\s*$/.test(lines[i].trim())) {
+          codeLines.push(lines[i]);
+          i += 1;
+        }
+        if (i < lines.length) i += 1;
+        parts.push({ t: 'code', lang, text: codeLines.join('\n') });
+        continue;
+      }
+
+      // Heading (# .. ####)
+      const heading = /^(#{1,4})\s+(.+?)\s*#*$/.exec(trimmed);
+      if (heading) {
+        parts.push({ t: 'h', level: heading[1].length, text: heading[2] });
+        i += 1;
+        continue;
+      }
+
+      // Horizontal rule
+      if (/^(?:---+|\*\*\*+|___+)$/.test(trimmed)) {
+        parts.push({ t: 'hr' });
+        i += 1;
+        continue;
+      }
+
+      // GFM Table
+      if (line.includes('|') && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+        const splitRow = (ln) => ln.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+        const head = splitRow(line);
+        const rows = [];
+        i += 2;
+        while (i < lines.length && lines[i].includes('|') && lines[i].trim()) {
+          rows.push(splitRow(lines[i]));
+          i += 1;
+        }
+        parts.push({ t: 'table', head, rows });
+        continue;
+      }
+
+      // Unordered list
+      if (/^\s*[-*•]\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
+          items.push(lines[i].replace(/^\s*[-*•]\s+/, '').trim());
+          i += 1;
+        }
+        parts.push({ t: 'list', ordered: false, items });
+        continue;
+      }
+
+      // Ordered list
+      if (/^\s*\d+\.\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+          items.push(lines[i].replace(/^\s*\d+\.\s+/, '').trim());
+          i += 1;
+        }
+        parts.push({ t: 'list', ordered: true, items });
+        continue;
+      }
+
+      // Blockquote
+      if (/^\s*>\s?/.test(line)) {
+        const qLines = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+          qLines.push(lines[i].replace(/^\s*>\s?/, ''));
+          i += 1;
+        }
+        parts.push({ t: 'quote', text: qLines.join('\n').trim() });
+        continue;
+      }
+
+      // Paragraph (stops cleanly before blank line or next block syntax)
+      const pLines = [];
+      while (i < lines.length) {
+        const cur = lines[i];
+        const t = cur.trim();
+        if (!t) break;
+        if (pLines.length && (
+          /^```/.test(t) ||
+          /^(#{1,4})\s+/.test(t) ||
+          /^(?:---+|\*\*\*+|___+)$/.test(t) ||
+          /^\s*[-*•]\s+/.test(cur) ||
+          /^\s*\d+\.\s+/.test(cur) ||
+          /^\s*>\s?/.test(cur) ||
+          (cur.includes('|') && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1]))
+        )) break;
+        pLines.push(cur);
+        i += 1;
+      }
+      if (pLines.length) parts.push({ t: 'p', text: pLines.join('\n').trim() });
     }
-    if (last < text.length) pushProse(text.slice(last));
     return parts;
   };
 
@@ -155,13 +223,41 @@
     return out;
   };
 
+  // Fallback splitter for historical turns saved before ThinkStreamParser handled plain "thought\n".
+  const splitPlainThought = (rawText) => {
+    const s = String(rawText || '').replace(/\r\n/g, '\n');
+    const m = /^\s*thought(?:\n| )([\s\S]*)$/.exec(s);
+    if (!m) return { thinking: '', text: s };
+    const paras = m[1].split(/\n{2,}/);
+    const isThought = (p, idx) => {
+      const tr = p.trim();
+      if (!tr || /^[#`>-]|^\*\s|^---/.test(tr)) return false;
+      if (idx === 0) return true;
+      return /^(the user|user |i should|i need|i will|i can|i'll|i'm |let me|let's|no tools|first,|second,|wait,|okay,|now i|looking at|since the user|this is a|according to|we need|we should)/i.test(tr) ||
+        /(in slovenian|without tools|friendly response)/i.test(tr);
+    };
+    let split = 0;
+    while (split < paras.length && isThought(paras[split], split)) split += 1;
+    if (split >= paras.length && paras.length > 1) split = paras.length - 1;
+    return {
+      thinking: paras.slice(0, split).join('\n\n').trim(),
+      text: paras.slice(split).join('\n\n').trim(),
+    };
+  };
+
   const daemonTurnToMessage = (turn) => {
     if (!turn) return null;
     if (turn.role === 'user') {
       return { role: 'user', text: String(turn.text || turn.content || '') };
     }
     const parts = [];
-    const thinking = String(turn.thinking || '').trim();
+    let thinking = String(turn.thinking || '').trim();
+    let bodyText = String(turn.text || turn.content || '');
+    if (!thinking && /^\s*thought(?:\n| )/.test(bodyText)) {
+      const split = splitPlainThought(bodyText);
+      thinking = split.thinking;
+      bodyText = split.text;
+    }
     if (thinking) {
       parts.push({ t: 'think', sec: Math.max(1, Math.round(Number(turn.elapsed_s || 1))), text: thinking });
     }
@@ -169,8 +265,7 @@
     if (tcs.length) {
       parts.push({ t: 'steps', items: tcs.map(toolCallToStep) });
     }
-    const mdParts = markdownToParts(turn.text || turn.content || '');
-    parts.push(...mdParts);
+    parts.push(...markdownToParts(bodyText));
     const diffs = Array.isArray(turn.diffs) ? turn.diffs : [];
     return {
       role: 'agent',
