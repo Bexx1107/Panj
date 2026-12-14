@@ -593,14 +593,15 @@ const (
 // ThinkStreamParser separates inline <think>...</think>, Gemma-4 channel blocks,
 // and plain leading "thought\n" blocks from user-facing content during streaming.
 type ThinkStreamParser struct {
-	cb               StreamCallbacks
-	stage            thinkParseStage
-	inThink          bool
-	buf              string
-	plainBuf         string
-	thoughtParaCount int
-	content          strings.Builder
-	thinking         strings.Builder
+	cb                 StreamCallbacks
+	stage              thinkParseStage
+	inThink            bool
+	plainParaConfirmed bool
+	buf                string
+	plainBuf           string
+	thoughtParaCount   int
+	content            strings.Builder
+	thinking           strings.Builder
 }
 
 // NewThinkStreamParser creates a new ThinkStreamParser.
@@ -660,19 +661,21 @@ func isDirectAnswerHead(s string) bool {
 		strings.HasPrefix(trimmed, "* ")
 }
 
+var thoughtLeadPrefixes = []string{
+	"the user", "user ", "i should", "i need", "i will", "i can", "i'll", "i'm ",
+	"i am ", "the user's", "so i ", "my goal", "here's ", "keep it", "be concise", "briefly",
+	"let me", "let's", "no tools", "first,", "second,", "wait,", "okay,",
+	"now i", "looking at", "since the user", "this is a", "according to",
+	"we need", "we should", "to answer this", "my role", "check if",
+}
+
 func isThoughtParagraph(para string) bool {
 	trimmed := strings.TrimSpace(para)
 	if trimmed == "" || isDirectAnswerHead(trimmed) {
 		return false
 	}
 	lower := strings.ToLower(trimmed)
-	prefixes := []string{
-		"the user", "user ", "i should", "i need", "i will", "i can", "i'll", "i'm ",
-		"let me", "let's", "no tools", "first,", "second,", "wait,", "okay,",
-		"now i", "looking at", "since the user", "this is a", "according to",
-		"we need", "we should", "to answer this", "my role", "check if",
-	}
-	for _, pref := range prefixes {
+	for _, pref := range thoughtLeadPrefixes {
 		if strings.HasPrefix(lower, pref) {
 			return true
 		}
@@ -682,6 +685,19 @@ func isThoughtParagraph(para string) bool {
 	}
 	for _, mk := range markers {
 		if strings.Contains(lower, mk) {
+			return true
+		}
+	}
+	return false
+}
+
+func couldBeThoughtPrefix(s string) bool {
+	lower := strings.ToLower(strings.TrimLeft(s, " \t\r\n"))
+	if lower == "" || len(lower) >= 20 {
+		return false
+	}
+	for _, pref := range thoughtLeadPrefixes {
+		if strings.HasPrefix(pref, lower) {
 			return true
 		}
 	}
@@ -707,6 +723,7 @@ func (p *ThinkStreamParser) FeedContent(text string) {
 			after = strings.TrimPrefix(after, "\n")
 			after = strings.TrimPrefix(after, " ")
 			p.stage = stagePlainThought
+			p.plainParaConfirmed = true
 			p.plainBuf = strings.ReplaceAll(after, "\r\n", "\n")
 			p.drainPlainThought(false)
 			return
@@ -732,57 +749,80 @@ func (p *ThinkStreamParser) FeedContent(text string) {
 }
 
 func (p *ThinkStreamParser) drainPlainThought(flush bool) {
+	switchToContent := func() {
+		rest := p.plainBuf
+		p.plainBuf = ""
+		p.stage = stageTagStream
+		p.inThink = false
+		p.plainParaConfirmed = false
+		p.buf = rest
+		p.drainTagStream()
+	}
+
 	for len(p.plainBuf) > 0 {
 		if idx := strings.Index(p.plainBuf, closeThinkTag); idx != -1 {
-			p.FeedThinking(p.plainBuf[:idx])
-			rest := p.plainBuf[idx+len(closeThinkTag):]
-			p.plainBuf = ""
-			p.stage = stageTagStream
-			p.inThink = false
-			p.buf = rest
-			p.drainTagStream()
+			if idx > 0 {
+				p.FeedThinking(p.plainBuf[:idx])
+			}
+			p.plainBuf = p.plainBuf[idx+len(closeThinkTag):]
+			switchToContent()
 			return
 		}
 
-		// After at least one thought paragraph, switch immediately to content streaming as soon as
-		// a new paragraph clearly starts with a non-thought answer head (markdown heading, code, etc.)
-		// or a complete line/80+ chars that isn't English internal reasoning.
-		if p.thoughtParaCount > 0 {
-			if isDirectAnswerHead(p.plainBuf) {
-				rest := p.plainBuf
+		if p.plainParaConfirmed {
+			if idx := strings.Index(p.plainBuf, "\n\n"); idx != -1 {
+				p.FeedThinking(p.plainBuf[:idx+2])
+				p.thoughtParaCount++
+				p.plainParaConfirmed = false
+				p.plainBuf = strings.TrimLeft(p.plainBuf[idx+2:], "\n")
+				continue
+			}
+			if flush {
+				p.FeedThinking(p.plainBuf)
 				p.plainBuf = ""
 				p.stage = stageTagStream
-				p.inThink = false
-				p.buf = rest
-				p.drainTagStream()
+				p.plainParaConfirmed = false
 				return
 			}
-			nl := strings.IndexByte(p.plainBuf, '\n')
-			if (nl != -1 && nl > 0 && !isThoughtParagraph(p.plainBuf[:nl])) || (nl == -1 && len(p.plainBuf) >= 96 && !isThoughtParagraph(p.plainBuf)) {
-				rest := p.plainBuf
-				p.plainBuf = ""
-				p.stage = stageTagStream
-				p.inThink = false
-				p.buf = rest
-				p.drainTagStream()
-				return
+			keep := partialTagSuffixLen(p.plainBuf)
+			if keep == 0 && strings.HasSuffix(p.plainBuf, "\n") {
+				keep = 1
 			}
+			emitLen := len(p.plainBuf) - keep
+			if emitLen > 0 {
+				p.FeedThinking(p.plainBuf[:emitLen])
+				p.plainBuf = p.plainBuf[emitLen:]
+			}
+			return
+		}
+
+		// Start of paragraph 1+ right after "\n\n": decide quickly whether it's still reasoning or the real answer.
+		if isDirectAnswerHead(p.plainBuf) {
+			switchToContent()
+			return
+		}
+		if isThoughtParagraph(p.plainBuf) {
+			p.plainParaConfirmed = true
+			continue
+		}
+
+		trimmedLead := strings.TrimLeft(p.plainBuf, " \t\r\n")
+		nl := strings.IndexByte(p.plainBuf, '\n')
+		if (nl > 0 && !isThoughtParagraph(p.plainBuf[:nl])) ||
+			(nl == -1 && len(trimmedLead) >= 36 && !couldBeThoughtPrefix(trimmedLead)) {
+			switchToContent()
+			return
 		}
 
 		if idx := strings.Index(p.plainBuf, "\n\n"); idx != -1 {
 			para := p.plainBuf[:idx]
-			if p.thoughtParaCount == 0 || isThoughtParagraph(para) {
+			if isThoughtParagraph(para) {
 				p.FeedThinking(para + "\n\n")
 				p.thoughtParaCount++
 				p.plainBuf = strings.TrimLeft(p.plainBuf[idx+2:], "\n")
 				continue
 			}
-			rest := p.plainBuf
-			p.plainBuf = ""
-			p.stage = stageTagStream
-			p.inThink = false
-			p.buf = rest
-			p.drainTagStream()
+			switchToContent()
 			return
 		}
 
@@ -793,10 +833,7 @@ func (p *ThinkStreamParser) drainPlainThought(flush bool) {
 		rem := p.plainBuf
 		p.plainBuf = ""
 		p.stage = stageTagStream
-		p.inThink = false
-		if p.thoughtParaCount == 0 && isThoughtParagraph(rem) {
-			p.FeedThinking(rem)
-		} else if isThoughtParagraph(rem) {
+		if isThoughtParagraph(rem) {
 			p.FeedThinking(rem)
 		} else {
 			p.emitContent(rem)
@@ -858,6 +895,7 @@ func (p *ThinkStreamParser) Flush() {
 			after = strings.TrimPrefix(after, "\n")
 			after = strings.TrimPrefix(after, " ")
 			p.stage = stagePlainThought
+			p.plainParaConfirmed = true
 			p.plainBuf = strings.ReplaceAll(after, "\r\n", "\n")
 		} else {
 			p.stage = stageTagStream

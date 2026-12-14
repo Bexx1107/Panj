@@ -165,7 +165,7 @@
       const liveParts = renderParts(m.parts, true);
       const appr = (m.approval && m.approval.state === 'pending') ? approvalHtml(m, idx) : '';
       const statusText = appr ? 'Čaka na tvojo potrditev …' : 'Razmišlja …';
-      body = `${liveParts}${appr}<div class="working">${hexFlower()}<span>${statusText}</span></div>`;
+      body = `<div class="live-stream">${liveParts}${appr}</div><div class="working">${hexFlower()}<span>${statusText}</span></div>`;
     } else {
       body = renderParts(m.parts, false);
       if (m.approval && m.approval.state === 'pending') {
@@ -190,13 +190,41 @@
       }
     }
     return `
-      <div class="msg-agent">
+      <div class="msg-agent"${m.pending ? ' data-pending="true"' : ''}>
         <span class="hex mc-coral" title="Cvetka">C</span>
         <div class="msg-agent-body">
           <div class="msg-meta"><b>Cvetka</b><span>${esc(m.time || '')}</span></div>
           ${body}
         </div>
       </div>`;
+  };
+
+  // Update only .live-stream & working label in place so .hexflower CSS animation never resets.
+  const updateLive = (c) => {
+    const pendingEl = $('.msg-agent[data-pending="true"]', dom.thread);
+    const idx = c ? c.messages.length - 1 : -1;
+    const m = idx >= 0 ? c.messages[idx] : null;
+    if (!pendingEl || !m || !m.pending) {
+      renderMain();
+      return;
+    }
+    const liveEl = $('.live-stream', pendingEl);
+    if (!liveEl) {
+      renderMain();
+      return;
+    }
+    const appr = (m.approval && m.approval.state === 'pending') ? approvalHtml(m, idx) : '';
+    const onlyThink = m.parts && m.parts.length === 1 && m.parts[0].t === 'think' && !appr;
+    const thinkBox = liveEl.children.length === 1 ? liveEl.firstElementChild : null;
+    if (onlyThink && thinkBox && thinkBox.classList.contains('think')) {
+      const thBody = $('.think-body', thinkBox);
+      if (thBody) thBody.innerHTML = md(m.parts[0].text);
+    } else {
+      liveEl.innerHTML = `${(m.parts || []).map((p, pi) => partHtml(p, `${c.id}:${idx}:${p.t}:${pi}`, true)).join('')}${appr}`;
+    }
+    const statusText = appr ? 'Čaka na tvojo potrditev …' : 'Razmišlja …';
+    const workSpan = $('.working > span:last-child', pendingEl);
+    if (workSpan && workSpan.textContent !== statusText) workSpan.textContent = statusText;
   };
 
   const greeting = () => {
@@ -297,6 +325,6 @@
 
   P.thread = {
     diffstat, codeHtml, attachChip, contextStats,
-    updateContextRing, updateSendButton, renderMain, scrollBottom,
+    updateContextRing, updateSendButton, updateLive, renderMain, scrollBottom,
   };
 })();

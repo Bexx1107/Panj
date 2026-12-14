@@ -237,7 +237,7 @@ func streamOpenAICompat(ctx context.Context, opts ChatOptions, cb StreamCallback
 		"messages": preparedMessages,
 		"stream":   true,
 	}
-	if opts.Provider == "openai" || opts.Provider == "openrouter" {
+	if opts.Provider == "openai" || opts.Provider == "openrouter" || opts.Provider == "llamacpp" || opts.Provider == "lmstudio" {
 		payload["stream_options"] = map[string]any{
 			"include_usage": true,
 		}

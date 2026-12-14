@@ -774,3 +774,52 @@ func TestThinkStreamParser_CvetkaPlainAndChannelThought(t *testing.T) {
 		t.Errorf("unexpected channel split: content=%q thinking=%q", c3, th3)
 	}
 }
+
+func TestThinkStreamParser_StreamingIncrementalAndIAmPrefix(t *testing.T) {
+	// 1. Confirmed thought paragraph must emit incrementally via OnThinking BEFORE "\n\n" arrives.
+	thinkCallbacks := 0
+	p1 := NewThinkStreamParser(StreamCallbacks{
+		OnThinking: func(chunk string) {
+			if chunk != "" {
+				thinkCallbacks++
+			}
+		},
+	})
+	firstPara := "thought\nThe user asked who I am and what tools I have available right now."
+	for i := 0; i < len(firstPara); i += 5 {
+		end := i + 5
+		if end > len(firstPara) {
+			end = len(firstPara)
+		}
+		p1.FeedContent(firstPara[i:end])
+	}
+	if thinkCallbacks < 5 {
+		t.Fatalf("expected incremental token-by-token OnThinking callbacks before paragraph break, got %d", thinkCallbacks)
+	}
+	p1.FeedContent("\n\nSem Panj.")
+	c1, th1 := p1.Result()
+	if strings.TrimSpace(th1) != "The user asked who I am and what tools I have available right now." {
+		t.Errorf("unexpected thinking: %q", th1)
+	}
+	if strings.TrimSpace(c1) != "Sem Panj." {
+		t.Errorf("unexpected content: %q", c1)
+	}
+
+	// 2. "I am Panj..." + "Let me write..." English reasoning must stay in thinking, not leak into answer.
+	sample2 := "thought\nThe user asks who I am.\n\nI am Panj v0.1.0, an autonomous expert coding agent with direct access to local development tools.\n\nLet me write a concise, friendly introduction in Slovenian.\n\nSem Panj v0.1.0, avtonomni agent za programiranje."
+	p2 := NewThinkStreamParser(StreamCallbacks{})
+	for i := 0; i < len(sample2); i += 4 {
+		end := i + 4
+		if end > len(sample2) {
+			end = len(sample2)
+		}
+		p2.FeedContent(sample2[i:end])
+	}
+	c2, th2 := p2.Result()
+	if !strings.Contains(th2, "I am Panj v0.1.0") || !strings.Contains(th2, "Let me write a concise") {
+		t.Errorf("expected both English reasoning paragraphs in thinking, got: %q", th2)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(c2), "Sem Panj v0.1.0, avtonomni agent") {
+		t.Errorf("expected content to start cleanly in Slovenian without English leak, got: %q", c2)
+	}
+}

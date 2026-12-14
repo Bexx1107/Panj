@@ -246,20 +246,11 @@
     timers.set(c.id, id);
   };
 
-  const applyLiveSnapshot = (c, reply, snap, autoApproved) => {
-    const parts = [];
-    const thinking = String(snap.thinking || '').trim();
-    if (thinking) parts.push({ t: 'think', sec: Math.max(1, Math.round(Number(snap.elapsed_s || 1))), text: thinking });
+  const applyLiveSnapshot = (c, reply, snap, autoApproved, tracker) => {
     const tcs = Array.isArray(snap.toolCalls) ? snap.toolCalls : (Array.isArray(snap.tool_calls) ? snap.tool_calls : []);
-    if (tcs.length) parts.push({ t: 'steps', items: tcs.map(P.bridge.toolCallToStep) });
-    if (snap.text) parts.push(...P.bridge.markdownToParts(snap.text));
-    reply.parts = parts;
-
-    if (Array.isArray(snap.diffs) && snap.diffs.length) {
-      c.changes = snap.diffs.map(P.bridge.fileDiffToChange);
-    }
-
     const appr = snap.pending_command_approval;
+    const diffs = Array.isArray(snap.diffs) ? snap.diffs : [];
+
     if (appr) {
       const cmd = String(appr.command || appr.cmd || '');
       const cwd = String(appr.workspace || appr.cwd || '~');
@@ -275,10 +266,32 @@
       reply.approval = null;
     }
 
+    const liveKey = JSON.stringify([snap.thinking || '', snap.text || '', tcs.length, diffs.length, appr ? (appr.id || appr.command || '') : '']);
+    if (tracker && tracker.lastLiveKey === liveKey) return;
+    if (tracker) tracker.lastLiveKey = liveKey;
+
+    const parts = [];
+    const thinking = String(snap.thinking || '').trim();
+    if (thinking) parts.push({ t: 'think', sec: Math.max(1, Math.round(Number(snap.elapsed_s || 1))), text: thinking });
+    if (tcs.length) parts.push({ t: 'steps', items: tcs.map(P.bridge.toolCallToStep) });
+    if (snap.text) parts.push(...P.bridge.markdownToParts(snap.text));
+    reply.parts = parts;
+
+    const diffsKey = diffs.length ? JSON.stringify(diffs.map((d) => [d.path, d.additions, d.deletions])) : '';
+    const diffsChanged = !tracker || tracker.lastDiffsKey !== diffsKey;
+    if (diffs.length) {
+      c.changes = diffs.map(P.bridge.fileDiffToChange);
+    }
+
     if (getState().activeId === c.id) {
-      P.thread.renderMain();
-      P.inspector.renderInspector();
-      P.thread.scrollBottom();
+      const vt = P.store.dom.viewThread;
+      const nearBottom = (vt.scrollHeight - vt.scrollTop - vt.clientHeight) < 120;
+      P.thread.updateLive(c);
+      if (diffsChanged) {
+        if (tracker) tracker.lastDiffsKey = diffsKey;
+        P.inspector.renderInspector();
+      }
+      if (nearBottom) P.thread.scrollBottom();
     }
   };
 
@@ -297,6 +310,7 @@
 
     const pollerKey = c.id;
     const autoApproved = new Set();
+    const tracker = { lastLiveKey: '', lastDiffsKey: '' };
     let polling = false;
     const pollId = setInterval(async () => {
       if (polling) return;
@@ -304,11 +318,11 @@
       try {
         const snap = await req('GET', '/api/harness/live');
         if (snap && snap.running && reply.pending) {
-          applyLiveSnapshot(c, reply, snap, autoApproved);
+          applyLiveSnapshot(c, reply, snap, autoApproved, tracker);
         }
       } catch (_) { /* ignore transient poll failure */ }
       polling = false;
-    }, 350);
+    }, 60);
     livePollers.set(pollerKey, pollId);
 
     try {
@@ -319,7 +333,7 @@
         workspace: p ? p.path : '__quick__',
         provider: P.bridge.toDaemonProvider(s.provider),
         model: s.providers[s.provider]?.model || '',
-        agent_mode: s.confirmCommands ? 'Supervised' : 'Autonomous',
+        agent_mode: p ? (s.confirmCommands ? 'Supervised' : 'Autonomous') : 'Chat',
         images,
         attachments,
       });
