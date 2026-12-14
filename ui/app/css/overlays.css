@@ -541,14 +541,20 @@
 /* Toast */
 .toast-host {
   position: fixed;
-  left: 50%;
-  bottom: 22px;
-  transform: translateX(-50%);
+  right: 18px;
+  bottom: 18px;
   z-index: 160;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
 }
 
 .toast-host .g-toast {
-  min-width: 300px;
+  pointer-events: auto;
+  min-width: 240px;
+  max-width: min(360px, calc(100vw - 36px));
   box-shadow: var(--shadow-pop);
   animation: toastIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
