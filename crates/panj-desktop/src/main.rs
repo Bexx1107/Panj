@@ -1,6 +1,8 @@
 #![windows_subsystem = "windows"]
 
 mod daemon;
+#[cfg(windows)]
+mod spellcheck;
 
 use serde::Deserialize;
 use std::error::Error;
@@ -17,6 +19,8 @@ use wry::{WebContext, WebViewBuilder};
 
 #[cfg(windows)]
 use tao::platform::windows::WindowBuilderExtWindows;
+#[cfg(windows)]
+use wry::WebViewBuilderExtWindows;
 
 #[cfg(windows)]
 use daemon::show_windows_error_box;
@@ -122,11 +126,24 @@ fn run() -> Result<(), Box<dyn Error>> {
     #[cfg(windows)]
     let _ = std::fs::create_dir_all(&ui_data_dir);
     #[cfg(windows)]
+    spellcheck::configure_slovenian_spellcheck(&ui_data_dir);
+    #[cfg(windows)]
+    let sl_env = spellcheck::create_slovenian_environment(&ui_data_dir).ok();
+    #[cfg(windows)]
     let mut ui_context = WebContext::new(Some(ui_data_dir));
     #[cfg(not(windows))]
     let mut ui_context = WebContext::default();
 
     let ipc_proxy = proxy.clone();
+    #[cfg(windows)]
+    let mut builder = WebViewBuilder::new_with_web_context(&mut ui_context)
+        .with_clipboard(true)
+        .with_ipc_handler(move |req| {
+            if let Ok(msg) = serde_json::from_str::<UiIpcMessage>(req.body()) {
+                let _ = ipc_proxy.send_event(UserEvent::WindowAction(msg.msg_type));
+            }
+        });
+    #[cfg(not(windows))]
     let builder = WebViewBuilder::new_with_web_context(&mut ui_context)
         .with_clipboard(true)
         .with_ipc_handler(move |req| {
@@ -134,6 +151,13 @@ fn run() -> Result<(), Box<dyn Error>> {
                 let _ = ipc_proxy.send_event(UserEvent::WindowAction(msg.msg_type));
             }
         });
+    #[cfg(windows)]
+    {
+        builder = builder.with_additional_browser_args(spellcheck::BROWSER_ARGS);
+        if let Some(env) = sl_env {
+            builder = builder.with_environment(env);
+        }
+    }
 
     let ui_webview = if is_server_online(PANJ_ADDR) {
         builder
