@@ -408,7 +408,7 @@ kbd {
   color: var(--fg-muted);
 }
 
-.project-row[data-open='true'] > .g-ico {
+.project-row[data-active='true'] > .g-ico {
   color: var(--honey-line);
 }
 

@@ -424,6 +424,7 @@
     const match = (c) => !q || c.title.toLowerCase().includes(q);
     const byTime = (a, b) => b.updated - a.updated;
     const isDraft = state.activeId === null;
+    const activeProjId = (activeConv() ? activeConv().projectId : state.draftProjectId) || null;
     let html = '';
     let shownAny = false;
 
@@ -442,7 +443,7 @@
       const list = (q && !nameHit) ? shown : convs;
       html += `
         <div class="proj">
-          <div class="row project-row" role="button" tabindex="0" data-act="toggle-project" data-pid="${p.id}" data-open="${open}" title="${esc(p.path || p.name)}">
+          <div class="row project-row" role="button" tabindex="0" data-act="toggle-project" data-pid="${p.id}" data-open="${open}" data-active="${p.id === activeProjId}" title="${esc(p.path || p.name)}">
             ${ico('folder')}
             ${editing ? inlineInput('project', p.id, p.name, 'Ime projekta') : `<span class="row-title">${esc(p.name)}</span>
             <span class="row-count">${convs.length}</span>
