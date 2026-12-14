@@ -6,6 +6,7 @@
   const P = (window.Panj = window.Panj || {});
   const { $, esc, md, fmtK } = P.u;
   const { ico, hexFlower } = P.icons;
+  const { isCvetka } = P.providers;
   const { dom, ui, live, activeConv, currentProject } = P.store;
 
   const STEP_KIND = {
@@ -189,11 +190,17 @@
           </div>`;
       }
     }
+    const activeModel = live().providers[live().provider]?.model || '';
+    const mName = String(m.model || activeModel || '').trim();
+    const isCv = !mName || isCvetka(mName);
+    const label = isCv ? 'Cvetka' : mName;
+    const letter = isCv ? 'C' : mName.charAt(0).toUpperCase();
+    const cls = isCv ? 'mc-coral' : 'mc-sky';
     return `
       <div class="msg-agent"${m.pending ? ' data-pending="true"' : ''}>
-        <span class="hex mc-coral" title="Cvetka">C</span>
+        <span class="hex ${cls}" title="${esc(label)}">${esc(letter)}</span>
         <div class="msg-agent-body">
-          <div class="msg-meta"><b>Cvetka</b><span>${esc(m.time || '')}</span></div>
+          <div class="msg-meta"><b>${esc(label)}</b><span>${esc(m.time || '')}</span></div>
           ${body}
         </div>
       </div>`;

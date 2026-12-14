@@ -303,36 +303,55 @@
     const state = getState();
     const s = state.settings;
     const p = project(c.projectId);
-    const reply = { role: 'agent', time: clockNow(), pending: true, parts: [] };
+    const activeModel = s.providers[s.provider]?.model || '';
+    const reply = { role: 'agent', model: activeModel, time: clockNow(), pending: true, parts: [] };
     c.messages.push(reply);
     c.updated = Date.now();
     save();
 
-    const pollerKey = c.id;
+    let pollerKey = c.id;
     const autoApproved = new Set();
     const tracker = { lastLiveKey: '', lastDiffsKey: '' };
     let polling = false;
-    const pollId = setInterval(async () => {
-      if (polling) return;
-      polling = true;
-      try {
-        const snap = await req('GET', '/api/harness/live');
-        if (snap && snap.running && reply.pending) {
-          applyLiveSnapshot(c, reply, snap, autoApproved, tracker);
-        }
-      } catch (_) { /* ignore transient poll failure */ }
-      polling = false;
-    }, 60);
-    livePollers.set(pollerKey, pollId);
 
     try {
+      if (!c.serverId) {
+        const created = await req('POST', '/api/harness/conversations', {
+          title: c.title || '',
+          workspace: p ? p.path : '__quick__',
+          mode: p ? '' : 'quick',
+        });
+        if (created && created.conversation && created.conversation.id) {
+          const wasActive = state.activeId === c.id;
+          c.serverId = created.conversation.id;
+          c.id = created.conversation.id;
+          if (wasActive) state.activeId = c.id;
+          pollerKey = c.id;
+          save();
+          P.sidebar.renderSidebar();
+        }
+      }
+
+      const pollId = setInterval(async () => {
+        if (polling) return;
+        polling = true;
+        try {
+          const snap = await req('GET', '/api/harness/live');
+          if (snap && snap.running && reply.pending) {
+            applyLiveSnapshot(c, reply, snap, autoApproved, tracker);
+          }
+        } catch (_) { /* ignore transient poll failure */ }
+        polling = false;
+      }, 60);
+      livePollers.set(pollerKey, pollId);
+
       const { images, attachments } = await P.bridge.encodeAttachments(rawAttachments);
       const res = await req('POST', '/api/harness/chat', {
         conversation_id: c.serverId || '',
         prompt: text,
         workspace: p ? p.path : '__quick__',
         provider: P.bridge.toDaemonProvider(s.provider),
-        model: s.providers[s.provider]?.model || '',
+        model: activeModel,
         agent_mode: p ? (s.confirmCommands ? 'Supervised' : 'Autonomous') : 'Chat',
         images,
         attachments,
@@ -343,18 +362,23 @@
       reply.approval = null;
 
       if (res.conversation && res.conversation.id) {
-        const wasActive = state.activeId === c.id;
-        c.serverId = res.conversation.id;
-        if (!String(c.id).startsWith('conv_')) {
-          c.id = res.conversation.id;
-          if (wasActive) state.activeId = c.id;
+        const newId = res.conversation.id;
+        const collision = state.convs.some((x) => x !== c && (x.id === newId || x.serverId === newId));
+        if (!collision) {
+          const wasActive = state.activeId === c.id;
+          c.serverId = newId;
+          if (!String(c.id).startsWith('conv_')) {
+            c.id = newId;
+            if (wasActive) state.activeId = c.id;
+          }
+          if (res.conversation.title) c.title = res.conversation.title;
         }
-        if (res.conversation.title) c.title = res.conversation.title;
       }
 
       const turn = res.turn || {};
       const mapped = P.bridge.daemonTurnToMessage({ ...turn, role: 'agent' });
       reply.turnId = mapped.turnId;
+      reply.model = mapped.model || turn.model || reply.model;
       reply.time = mapped.time || clockNow();
       reply.undo = mapped.undo;
       reply.tokensIn = mapped.tokensIn || Number(res.stats?.tokens_in || 0);

@@ -251,11 +251,13 @@
       const attach = [];
       (Array.isArray(turn.images) ? turn.images : []).forEach((img) => {
         if (!img) return;
+        const rawUrl = String(img.data_url || '');
+        const validUrl = /^data:image\/[^;]+;base64,[A-Za-z0-9+/=]{16,}/.test(rawUrl) ? rawUrl : null;
         attach.push({
           name: String(img.name || 'slika.png'),
           size: img.size ? fmtSize(Number(img.size)) : '',
           image: true,
-          url: String(img.data_url || ''),
+          url: validUrl,
         });
       });
       (Array.isArray(turn.attachments) ? turn.attachments : []).forEach((att) => {
@@ -289,6 +291,7 @@
     return {
       role: 'agent',
       turnId: turn.id || '',
+      model: String(turn.model || ''),
       time: turn.timestamp || clockNow(),
       undo: diffs.length > 0 || (Array.isArray(turn.snapshots) && turn.snapshots.length > 0),
       tokensIn: Number(turn.tokens_in || 0),
