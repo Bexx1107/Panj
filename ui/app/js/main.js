@@ -57,6 +57,7 @@
       // Sidebar
       case 'new-chat': P.sidebar.startNewChat(); return true;
       case 'new-in-project': closeCtx(); P.sidebar.startNewChat(el.dataset.pid); return true;
+      case 'new-loose-chat': closeCtx(); P.sidebar.startNewChat(null); return true;
       case 'new-project': closeCtx(); P.dialogs.openNewProject(); return true;
       case 'toggle-project': {
         const p = project(el.dataset.pid);

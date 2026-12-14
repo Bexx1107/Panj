@@ -74,9 +74,10 @@
     }
 
     const loose = state.convs.filter((c) => !c.projectId).sort(byTime).filter(match);
-    if (loose.length) {
-      shownAny = true;
-      html += `<div class="side-head"><span class="sidebar-label">Brez projekta</span></div>
+    if (!q || loose.length) {
+      if (loose.length) shownAny = true;
+      html += `<div class="side-head"><span class="sidebar-label">Brez projekta</span>
+        <button type="button" class="icon-act" data-act="new-loose-chat" title="Nov pogovor brez projekta" aria-label="Nov pogovor brez projekta">${ico('plus')}</button></div>
         ${loose.map(convRow).join('')}`;
     }
 
