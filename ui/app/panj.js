@@ -140,12 +140,12 @@
      ====================================================================== */
 
   const PROVIDERS = {
-    llamacpp: { label: 'llama.cpp', sub: 'Lokalno · GGUF', local: true, health: '/health', fields: ['url', 'model', 'mmproj', 'ctx'] },
-    ollama: { label: 'Ollama', sub: 'Lokalno ali v oblaku', local: true, health: '/api/tags', fields: ['url', 'model', 'ctx'] },
-    lmstudio: { label: 'LM Studio', sub: 'Lokalno', local: true, health: '/models', fields: ['url', 'model', 'ctx'] },
-    openai: { label: 'OpenAI-združljivo', sub: 'OpenAI, Groq, Mistral …', local: false, keyPlaceholder: 'sk-…', fields: ['url', 'key', 'model', 'ctx'] },
-    anthropic: { label: 'Anthropic', sub: 'Lastni API ključ', local: false, keyPlaceholder: 'sk-ant-…', fields: ['key', 'model', 'ctx'] },
-    gemini: { label: 'Google Gemini', sub: 'Lastni API ključ', local: false, keyPlaceholder: 'AIza…', fields: ['key', 'model', 'ctx'] },
+    llamacpp: { label: 'llama.cpp', sub: 'Lokalno · GGUF', local: true, health: '/health', fields: ['url', 'model', 'mmproj'] },
+    ollama: { label: 'Ollama', sub: 'Lokalno ali v oblaku', local: true, health: '/api/tags', fields: ['url', 'model'] },
+    lmstudio: { label: 'LM Studio', sub: 'Lokalno', local: true, health: '/models', fields: ['url', 'model'] },
+    openai: { label: 'OpenAI-združljivo', sub: 'OpenAI, Groq, Mistral …', local: false, keyPlaceholder: 'sk-…', fields: ['url', 'key', 'model'] },
+    anthropic: { label: 'Anthropic', sub: 'Lastni API ključ', local: false, keyPlaceholder: 'sk-ant-…', fields: ['key', 'model'] },
+    gemini: { label: 'Google Gemini', sub: 'Lastni API ključ', local: false, keyPlaceholder: 'AIza…', fields: ['key', 'model'] },
   };
 
   const FIELDS = {
@@ -153,7 +153,6 @@
     model: { label: 'Model', mono: true },
     mmproj: { label: 'Projektor za slike (mmproj)', mono: true, hint: 'Potreben za branje slik in skeniranih dokumentov.' },
     key: { label: 'API ključ', mono: true, secret: true, hint: 'Ključ se shrani lokalno in se pošilja samo ponudniku.' },
-    ctx: { label: 'Velikost konteksta (žetoni)', mono: true, number: true },
   };
 
   const isCvetka = (name) => /cvetka/i.test(name || '');
@@ -643,8 +642,7 @@
 
   // Rough token estimate for the context ring.
   const contextStats = (c) => {
-    const s = live();
-    const max = s.providers[s.provider].ctx || 32768;
+    const max = 32768;
     if (!c) return { system: 0, convo: 0, files: 0, total: 0, max };
     const from = c.compactAt || 0;
     const msgs = c.messages.slice(from);
@@ -1459,10 +1457,24 @@
         ${rowNumber('maxIterations', 'Največ korakov', 'Koliko orodij sme agent uporabiti za eno nalogo.', '')}
         ${rowNumber('cmdTimeout', 'Časovna omejitev ukaza', 'Po tem času se ukaz v terminalu prekine.', 's')}
       </div>`,
-    security: () => `
-      ${sectionHead('Dovoljeni ukazi', 'Ti ukazi se izvedejo brez vprašanja tudi v načinu »S potrditvijo«. Ujema se začetek ukaza.')}
-      <div class="chips">${settingsDraft.allow.length ? settingsDraft.allow.map((a, i) => `<span class="chip">${esc(a)}<button type="button" class="icon-act icon-act--danger" data-act="allow-remove" data-i="${i}" aria-label="Odstrani">${ico('x')}</button></span>`).join('') : '<span class="card-sub">Ni dovoljenih ukazov.</span>'}</div>
-      <div class="input-wrap"><input class="g-input mono" id="allow-input" name="allow-input" placeholder="npr. npm test" /><button type="button" class="g-btn g-btn--matte" data-act="allow-add">${ico('plus')}<span>Dodaj</span></button></div>`,
+    security: () => {
+      const list = settingsDraft.allow;
+      const n = list.length;
+      return `
+        ${sectionHead('Dovoljeni ukazi', 'Ti ukazi se izvedejo brez vprašanja tudi v načinu »S potrditvijo«. Ujema se začetek ukaza.')}
+        <div class="input-wrap"><input class="g-input mono" id="allow-input" name="allow-input" placeholder="npr. npm test" /><button type="button" class="g-btn g-btn--matte" data-act="allow-add">${ico('plus')}<span>Dodaj</span></button></div>
+        ${n ? `
+          <div class="allow-head">
+            <span>${n} ${plural(n, 'dovoljen ukaz', 'dovoljena ukaza', 'dovoljeni ukazi', 'dovoljenih ukazov')}</span>
+            <button type="button" class="g-btn g-btn--ghost g-btn--sm" data-act="allow-clear">Počisti vse</button>
+          </div>
+          <div class="list-card">${list.map((a, i) => `
+            <div class="allow-item">
+              <span class="allow-cmd mono">${esc(a)}</span>
+              <button type="button" class="icon-act icon-act--danger" data-act="allow-remove" data-i="${i}" title="Odstrani" aria-label="Odstrani ${esc(a)}">${ico('trash')}</button>
+            </div>`).join('')}
+          </div>` : emptyBox('shield', 'Ni dovoljenih ukazov.')}`;
+    },
     look: () => `
       ${sectionHead('Videz', 'Spremembe vidiš takoj. Shranijo se, ko klikneš Shrani.')}
       <div class="setting-group">
@@ -2039,6 +2051,17 @@
       case 'set-scale': settingsDraft.scale = +el.dataset.value; applyScale(); renderSettings(); return true;
       case 'allow-add': addAllow(); return true;
       case 'allow-remove': settingsDraft.allow.splice(+el.dataset.i, 1); renderSettings(); return true;
+      case 'allow-clear':
+        if (settingsDraft.allow.length > 3) {
+          askConfirm({ title: 'Počistim vse dovoljene ukaze?', text: `Odstranjenih bo ${settingsDraft.allow.length} dovoljenih ukazov, ko shraniš nastavitve.`, ok: 'Počisti' }, () => {
+            settingsDraft.allow = [];
+            renderSettings();
+          });
+        } else {
+          settingsDraft.allow = [];
+          renderSettings();
+        }
+        return true;
       case 'mcp-edit': openMcpEditor(el.dataset.id); return true;
       case 'mcp-toggle': {
         const m = settingsDraft.mcp.find((x) => x.id === el.dataset.id);

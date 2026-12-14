@@ -2031,27 +2031,33 @@ button.tree-row:hover {
 .banner-state[data-state='ok'] .g-ico { color: var(--ok); }
 .banner-state[data-state='err'] { color: var(--danger-fg); }
 
-.chips {
+.allow-head {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.chip {
-  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 4px 3px 9px;
-  border-radius: 4px;
-  background: var(--surf);
-  border: 1px solid var(--border);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--fg-muted);
 }
 
-.chip .icon-act {
-  width: 20px;
-  height: 20px;
+.allow-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px 8px 12px;
+}
+
+.allow-item + .allow-item {
+  border-top: 1px solid var(--border);
+}
+
+.allow-cmd {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
 }
 
 .list-card {
