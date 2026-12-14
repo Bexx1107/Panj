@@ -190,9 +190,13 @@
     const c = activeConv();
     const st = P.thread.contextStats(c);
     const pct = (n) => `${Math.min(100, (n / st.max) * 100).toFixed(1)}%`;
+    const ctxTitle = st.source === 'live'
+      ? 'Dejanska meja konteksta, zaznana iz strežnika'
+      : (st.source === 'override' ? 'Ročno nastavljena meja konteksta' : 'Ocenjena meja konteksta');
+    const srcNote = st.source === 'live' ? ' · zaznano' : '';
     dom.popCtx.innerHTML = `
       <div class="sidebar-label" style="padding:0">Kontekst</div>
-      <div class="ctx-big">${fmtK(st.total)} <small>od ${fmtK(st.max)} žetonov</small></div>
+      <div class="ctx-big" title="${ctxTitle}">${fmtK(st.total)} <small>od ${fmtK(st.max)} žetonov${srcNote}</small></div>
       <div class="ctx-bar"><span style="width:${pct(st.system)};background:var(--c-sky-fg)"></span><span style="width:${pct(st.convo)};background:var(--honey-line)"></span><span style="width:${pct(st.files)};background:var(--c-iris-fg)"></span></div>
       <div class="ctx-legend">
         <div><i style="background:var(--c-sky-fg)"></i>Sistemska navodila<b>${fmtK(st.system)}</b></div>

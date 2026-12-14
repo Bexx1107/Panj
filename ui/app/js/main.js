@@ -317,6 +317,9 @@
         return true;
       }
       case 'check-updates': P.settings.checkUpdates(); return true;
+      case 'usage-refresh': P.settings.loadUsage(); return true;
+      case 'usage-copy': P.settings.copyUsageReport(); return true;
+      case 'usage-clear': P.settings.clearUsageLog(); return true;
       case 'dd-toggle': {
         const dd = el.closest('.g-dropdown');
         const open = dd.dataset.open !== 'true';

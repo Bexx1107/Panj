@@ -30,6 +30,7 @@ type turnFinalizeParams struct {
 	loopErr               error
 	totalTokensIn         int
 	totalTokensOut        int
+	lastPromptTokens      int
 	totalCacheReadTokens  int
 	totalCacheWriteTokens int
 }
@@ -120,24 +121,49 @@ func (hm *HarnessManager) finalizeAgentTurn(p turnFinalizeParams) map[string]any
 	}
 
 	elapsedS := time.Since(p.live.StartedAt).Seconds()
+	recInputTokens := p.totalTokensIn
+	recOutputTokens := p.totalTokensOut
+	tokensEstimated := p.totalTokensIn == 0
+	if recInputTokens == 0 {
+		promptLen := len(p.systemPrompt)
+		for _, m := range p.messages {
+			promptLen += len(m.Content)
+		}
+		recInputTokens = promptLen / 4
+		if recInputTokens < 10 {
+			recInputTokens = 10
+		}
+	}
+	if recOutputTokens == 0 {
+		recOutputTokens = (len(finalAssistantText) + len(p.live.Thinking)) / 4
+		if recOutputTokens < 5 {
+			recOutputTokens = 5
+		}
+	}
+
 	assistantTurn := map[string]any{
-		"id":               "turn_" + generateID(8),
-		"role":             "agent",
-		"timestamp":        time.Now().Format("15:04"),
-		"model":            p.model,
-		"provider":         p.provider,
-		"reasoning_effort": p.activeEffort,
-		"caveman_mode":     p.activeCaveman,
-		"ponytail_mode":    p.activePonytail,
-		"planningSteps":    planningSteps,
-		"toolCalls":        p.executor.ToolCalls,
-		"filesCreated":     normalizedFiles,
-		"diffs":            p.executor.Diffs,
-		"snapshots":        p.executor.Snapshots,
-		"subagents":        turnSubagents,
-		"thinking":         p.live.Thinking,
-		"text":             finalAssistantText,
-		"elapsed_s":        elapsedS,
+		"id":                 "turn_" + generateID(8),
+		"role":               "agent",
+		"timestamp":          time.Now().Format("15:04"),
+		"model":              p.model,
+		"provider":           p.provider,
+		"reasoning_effort":   p.activeEffort,
+		"caveman_mode":       p.activeCaveman,
+		"ponytail_mode":      p.activePonytail,
+		"planningSteps":      planningSteps,
+		"toolCalls":          p.executor.ToolCalls,
+		"filesCreated":       normalizedFiles,
+		"diffs":              p.executor.Diffs,
+		"snapshots":          p.executor.Snapshots,
+		"subagents":          turnSubagents,
+		"thinking":           p.live.Thinking,
+		"text":               finalAssistantText,
+		"elapsed_s":          elapsedS,
+		"tokens_in":          recInputTokens,
+		"tokens_out":         recOutputTokens,
+		"last_prompt_tokens": p.lastPromptTokens,
+		"cache_read_tokens":  p.totalCacheReadTokens,
+		"tokens_estimated":   tokensEstimated,
 	}
 	compactTurnInPlace(assistantTurn)
 
@@ -160,26 +186,8 @@ func (hm *HarnessManager) finalizeAgentTurn(p turnFinalizeParams) map[string]any
 			curTokens = float64(it)
 		}
 	}
-	hm.state["total_tokens"] = int(curTokens) + p.totalTokensIn + p.totalTokensOut
+	hm.state["total_tokens"] = int(curTokens) + recInputTokens + recOutputTokens
 
-	recInputTokens := p.totalTokensIn
-	recOutputTokens := p.totalTokensOut
-	if recInputTokens == 0 {
-		promptLen := len(p.systemPrompt)
-		for _, m := range p.messages {
-			promptLen += len(m.Content)
-		}
-		recInputTokens = promptLen / 4
-		if recInputTokens < 10 {
-			recInputTokens = 10
-		}
-	}
-	if recOutputTokens == 0 {
-		recOutputTokens = (len(finalAssistantText) + len(p.live.Thinking)) / 4
-		if recOutputTokens < 5 {
-			recOutputTokens = 5
-		}
-	}
 	turnCost, turnCacheSaved, _, _ := EstimateModelCostWithCacheUSD(p.model, p.provider, recInputTokens, recOutputTokens, p.totalCacheReadTokens, p.totalCacheWriteTokens)
 	hm.RecordUsage(UsageRecord{
 		ID:               "use_" + generateID(8),
@@ -220,10 +228,12 @@ func (hm *HarnessManager) finalizeAgentTurn(p turnFinalizeParams) map[string]any
 	hm.mu.Unlock()
 
 	stats := map[string]any{
-		"tokens_in":    p.totalTokensIn,
-		"tokens_out":   p.totalTokensOut,
-		"total_tokens": p.totalTokensIn + p.totalTokensOut,
-		"elapsed_s":    elapsedS,
+		"tokens_in":          recInputTokens,
+		"tokens_out":         recOutputTokens,
+		"last_prompt_tokens": p.lastPromptTokens,
+		"tokens_estimated":   tokensEstimated,
+		"total_tokens":       recInputTokens + recOutputTokens,
+		"elapsed_s":          elapsedS,
 	}
 
 	status := "ok"

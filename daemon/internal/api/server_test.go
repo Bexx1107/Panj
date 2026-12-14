@@ -866,6 +866,17 @@ func TestUsageAndContextEndpoints(t *testing.T) {
 	if _, ok := ctxRes["markdown_report"]; !ok {
 		t.Errorf("expected markdown_report in context response: %+v", ctxRes)
 	}
+	if _, ok := ctxRes["context_limit_source"]; !ok {
+		t.Errorf("expected context_limit_source in context response: %+v", ctxRes)
+	}
+
+	// 3. DELETE /api/harness/usage
+	reqDel := httptest.NewRequest("DELETE", "/api/harness/usage", nil)
+	wDel := httptest.NewRecorder()
+	handler.ServeHTTP(wDel, reqDel)
+	if wDel.Code != http.StatusOK {
+		t.Fatalf("expected 200 from DELETE /api/harness/usage, got %d: %s", wDel.Code, wDel.Body.String())
+	}
 }
 
 func TestProviderModelsEndpoint(t *testing.T) {

@@ -5,14 +5,24 @@
 
   const P = (window.Panj = window.Panj || {});
   const DATA = P.data;
-  const { $, $$, uid, clone, esc, plural, getPath, setPath } = P.u;
+  const { $, $$, uid, clone, esc, plural, fmtK, copyText, getPath, setPath } = P.u;
   const { ico, hexFlower } = P.icons;
   const { PROVIDERS, FIELDS } = P.providers;
   const { SCALES, dom, getState, setState, getDraft, setDraft, save } = P.store;
   const { toast, openOverlay, closeOverlay, askConfirm, closePops } = P.uiHelpers;
 
   let settingsSection = 'models';
-  const sui = { test: null, update: null, showKey: false, fetchingModels: false, modelsErr: null };
+  const sui = { test: null, update: null, showKey: false, fetchingModels: false, modelsErr: null, usage: null, usageLoading: false, usageErr: null };
+
+  const fmtUsageTime = (unixSec) => {
+    const ms = Number(unixSec || 0) * 1000;
+    if (!ms) return '—';
+    const d = new Date(ms);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const fmtNum = (n) => Number(n || 0).toLocaleString('sl-SI');
 
   const switchHtml = (bind, value, label) =>
     `<button type="button" class="g-switch" role="switch" aria-checked="${!!value}" data-bind="${bind}" aria-label="${esc(label)}"><span class="g-switch-knob"></span></button>`;
@@ -156,6 +166,61 @@
           </div>
         </div>`;
     },
+    usage: () => {
+      const u = sui.usage;
+      const busy = sui.usageLoading;
+      const toolbar = `
+        <div class="usage-bar">
+          <button type="button" class="g-btn g-btn--matte g-btn--sm" data-act="usage-refresh" ${busy ? 'disabled' : ''}>${ico('refresh')}<span>Osveži</span></button>
+          <button type="button" class="g-btn g-btn--ghost g-btn--sm" data-act="usage-copy" ${!u || !u.markdown_report ? 'disabled' : ''}>${ico('copy')}<span>Kopiraj poročilo</span></button>
+          <button type="button" class="g-btn g-btn--ghost g-btn--sm" data-act="usage-clear" ${!u || !(u.recent || []).length ? 'disabled' : ''}>${ico('trash')}<span>Počisti dnevnik</span></button>
+        </div>`;
+
+      let bodyHtml = '';
+      if (busy && !u) {
+        bodyHtml = `<div class="g-banner"><span class="banner-state">${hexFlower()}<span>Nalagam pregled porabe …</span></span></div>`;
+      } else if (sui.usageErr) {
+        bodyHtml = `<div class="g-banner"><span class="banner-state" data-state="err">${ico('x')}<span>${esc(sui.usageErr)}</span></span></div>`;
+      } else if (!u) {
+        bodyHtml = P.inspector.emptyBox('chart', 'Pregled porabe je na voljo, ko teče lokalni strežnik Panj.');
+      } else {
+        const day = u.day || {};
+        const week = u.week || {};
+        const all = u.all_time || {};
+        const card = (label, b) => {
+          const n = Number(b.turns_count || 0);
+          return `<div class="usage-card"><span>${label}</span><b class="mono">${fmtK(Number(b.total_tokens || 0))}</b><small class="mono">↑ ${fmtK(Number(b.input_tokens || 0))} · ↓ ${fmtK(Number(b.output_tokens || 0))} · ${n} ${plural(n, 'odgovor', 'odgovora', 'odgovori', 'odgovorov')}</small></div>`;
+        };
+        const costVal = Number(all.cost_usd || 0) > 0 ? `$${Number(all.cost_usd).toFixed(4)}` : 'Brezplačno';
+        const costSub = Number(all.cost_usd || 0) > 0 ? 'API ponudniki v oblaku' : 'Lokalni modeli';
+        const costCard = `<div class="usage-card"><span>Ocenjen strošek</span><b class="mono">${costVal}</b><small>${costSub}</small></div>`;
+
+        const byModel = Array.isArray(u.by_model) ? u.by_model : [];
+        const modelsHtml = byModel.length ? `
+          <div class="usage-subhead">Po modelu</div>
+          <div class="list-card">
+            <table class="usage-table">
+              <thead><tr><th>Model</th><th>Ponudnik</th><th class="num">Odgovori</th><th class="num">↑ Vhod</th><th class="num">↓ Izhod</th><th class="num">Skupaj</th></tr></thead>
+              <tbody>${byModel.map((m) => `<tr><td class="mono">${esc(m.model)}</td><td>${esc(m.provider || '—')}</td><td class="num mono">${fmtNum(m.turns_count)}</td><td class="num mono">${fmtNum(m.input_tokens)}</td><td class="num mono">${fmtNum(m.output_tokens)}</td><td class="num mono"><b>${fmtNum(m.total_tokens)}</b></td></tr>`).join('')}</tbody>
+            </table>
+          </div>` : '';
+
+        const recent = Array.isArray(u.recent) ? u.recent : [];
+        const logHtml = recent.length ? `
+          <div class="usage-subhead">Dnevnik zahtev (${recent.length})</div>
+          <div class="list-card usage-log-wrap">
+            <table class="usage-table">
+              <thead><tr><th>Čas</th><th>Pogovor / Model</th><th class="num">↑ Vhod</th><th class="num">↓ Izhod</th><th class="num">Skupaj</th></tr></thead>
+              <tbody>${recent.map((r) => `<tr><td class="mono muted">${fmtUsageTime(r.timestamp)}</td><td><div class="usage-conv">${esc(r.conv_title || r.conv_id || 'Pogovor')}</div><div class="usage-model mono">${esc(r.model || '—')}</div></td><td class="num mono">${fmtNum(r.input_tokens)}</td><td class="num mono">${fmtNum(r.output_tokens)}</td><td class="num mono"><b>${fmtNum(r.total_tokens)}</b></td></tr>`).join('')}</tbody>
+            </table>
+          </div>` : P.inspector.emptyBox('chart', 'Dnevnik zahtev je še prazen.');
+
+        const ledgerHint = `<div class="field-hint">Dnevnik: <span class="mono">${esc(u.ledger_path || '~/.panj/usage/usage_ledger.json')}</span></div>`;
+        bodyHtml = `<div class="usage-grid">${card('Danes', day)}${card('Zadnjih 7 dni', week)}${card('Vse skupaj', all)}${costCard}</div>${modelsHtml}${logHtml}${ledgerHint}`;
+      }
+
+      return `${sectionHead('Poraba žetonov', 'Pregled porabe in dnevnik vseh zahtev, shranjen lokalno.')}${toolbar}${bodyHtml}`;
+    },
     mcp: () => {
       const s = getDraft();
       return `
@@ -240,6 +305,27 @@
     updateSettingsFoot();
   };
 
+  const loadUsage = async () => {
+    if (!P.api.isOnline()) {
+      sui.usage = null;
+      sui.usageErr = null;
+      sui.usageLoading = false;
+      if (getDraft() && settingsSection === 'usage') renderSettings();
+      return;
+    }
+    sui.usageLoading = true;
+    sui.usageErr = null;
+    if (getDraft() && settingsSection === 'usage') renderSettings();
+    try {
+      sui.usage = await P.api.fetchUsage();
+    } catch (err) {
+      sui.usageErr = err?.message || 'Nalaganje porabe ni uspelo.';
+    } finally {
+      sui.usageLoading = false;
+      if (getDraft() && settingsSection === 'usage') renderSettings();
+    }
+  };
+
   const openSettings = (section) => {
     closePops();
     setDraft(clone(getState().settings));
@@ -249,9 +335,11 @@
     sui.showKey = false;
     sui.fetchingModels = false;
     sui.modelsErr = null;
+    sui.usageErr = null;
     $('#settings-body').dataset.section = '';
     renderSettings();
     openOverlay(dom.settingsEl);
+    if (settingsSection === 'usage') loadUsage();
   };
 
   const discardSettings = () => {
@@ -371,6 +459,28 @@
     });
   };
 
+  const clearUsageLog = () => {
+    askConfirm({
+      title: 'Počistim dnevnik porabe?',
+      text: 'Vsi zabeleženi zapisi o porabljenih žetonih bodo trajno izbrisani.',
+      ok: 'Počisti',
+    }, async () => {
+      try {
+        await P.api.clearUsage();
+        toast('Dnevnik porabe je počiščen.');
+        await loadUsage();
+      } catch (err) {
+        toast(`Brisanje ni uspelo: ${err.message}`);
+      }
+    });
+  };
+
+  const copyUsageReport = () => {
+    if (sui.usage && sui.usage.markdown_report) {
+      copyText(sui.usage.markdown_report, 'Poročilo o porabi je kopirano.');
+    }
+  };
+
   const checkUpdates = async () => {
     sui.update = { state: 'testing', msg: 'Preverjam posodobitve …' };
     renderSettings();
@@ -440,8 +550,9 @@
   P.settings = {
     sui,
     getSection: () => settingsSection,
-    setSection: (sec) => { settingsSection = sec; renderSettings(); },
+    setSection: (sec) => { settingsSection = sec; renderSettings(); if (sec === 'usage') loadUsage(); },
     openSettings, closeSettings, saveSettings, renderSettings,
     openMcpEditor, openSkillEditor, addAllow, resetDemo, checkUpdates,
+    loadUsage, clearUsageLog, copyUsageReport,
   };
 })();

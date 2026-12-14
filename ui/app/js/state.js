@@ -48,6 +48,7 @@
     editMsg: null, // { cid, idx }
     sugg: null, // composer suggestion popup
     openBlocks: new Set(), // expanded thinking/steps block keys across live re-renders
+    ctxDefaults: { max: 32768, system: 0, source: 'default' },
   };
   let settingsDraft = null;
 

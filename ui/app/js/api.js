@@ -104,19 +104,24 @@
   };
 
   const refreshContext = async (c) => {
-    if (!daemonOnline || !c || !c.serverId) return;
+    if (!daemonOnline) return;
     try {
       const s = getState().settings;
       const model = s.providers[s.provider]?.model || '';
-      const q = new URLSearchParams({ conv_id: c.serverId });
+      const q = new URLSearchParams();
+      if (c && c.serverId) q.set('conv_id', c.serverId);
       if (model) q.set('model', model);
       const u = await req('GET', `/api/harness/context?${q.toString()}`);
       const max = Number(u.context_limit || 32768);
       const system = Number(u.system_prompt_tokens || 0) + Number(u.tools_tokens || 0) + Number(u.memory_tokens || 0);
-      const convo = Number(u.history_user_tokens || 0) + Number(u.history_agent_tokens || 0);
-      const files = Number(u.history_tools_tokens || 0);
-      c.contextUsage = { system, convo, files, total: Number(u.total_context_tokens || system + convo + files), max };
-      if (getState().activeId === c.id) P.thread.updateContextRing();
+      const source = String(u.context_limit_source || 'default');
+      P.store.ui.ctxDefaults = { max, system, source };
+      if (c) {
+        const convo = Number(u.history_user_tokens || 0) + Number(u.history_agent_tokens || 0);
+        const files = Number(u.history_tools_tokens || 0);
+        c.contextUsage = { system, convo, files, total: Number(u.total_context_tokens || system + convo + files), max, source, measured: !!u.measured };
+      }
+      if (!c || getState().activeId === c.id) P.thread.updateContextRing();
     } catch (_) { /* keep local estimate */ }
   };
 
@@ -198,8 +203,7 @@
       P.renderAll();
       P.thread.scrollBottom();
 
-      const act = activeConv();
-      if (act) refreshContext(act);
+      refreshContext(activeConv());
       const curProj = P.store.currentProject();
       if (curProj && !curProj.files.length) loadProjectFiles(curProj);
     } catch (_) {
@@ -339,6 +343,10 @@
       reply.turnId = mapped.turnId;
       reply.time = mapped.time || clockNow();
       reply.undo = mapped.undo;
+      reply.tokensIn = mapped.tokensIn || Number(res.stats?.tokens_in || 0);
+      reply.tokensOut = mapped.tokensOut || Number(res.stats?.tokens_out || 0);
+      reply.elapsedS = mapped.elapsedS || Number(res.stats?.elapsed_s || 0);
+      reply.tokensEstimated = mapped.tokensEstimated || !!res.stats?.tokens_estimated;
       reply.parts = mapped.parts.length ? mapped.parts : [{ t: 'p', text: 'Naloga je zaključena.' }];
 
       if (Array.isArray(turn.diffs) && turn.diffs.length) {
@@ -526,6 +534,7 @@
     const prov = P.bridge.toDaemonProvider(s.provider);
     const model = s.providers[s.provider]?.model || '';
     await req('PUT', '/api/config', { provider: prov, model }).catch(() => {});
+    refreshContext(activeConv());
   };
 
   const saveSettings = async (next, prev) => {
@@ -569,6 +578,7 @@
         scope: sk.scope || 'global',
       }).catch(() => {});
     }
+    refreshContext(activeConv());
   };
 
   const browseFolder = async () => {
@@ -616,6 +626,18 @@
     return req('POST', '/api/harness/undo', { conv_id: c.serverId });
   };
 
+  const fetchUsage = async () => {
+    if (!daemonOnline) return null;
+    const c = activeConv();
+    const q = c && c.serverId ? `?conv_id=${encodeURIComponent(c.serverId)}` : '';
+    return req('GET', `/api/harness/usage${q}`);
+  };
+
+  const clearUsage = async () => {
+    if (!daemonOnline) return null;
+    return req('DELETE', '/api/harness/usage');
+  };
+
   const checkUpdates = async () => {
     if (!daemonOnline) return null;
     return req('POST', '/api/harness/updates/check', {});
@@ -626,6 +648,6 @@
     playDone, clearTimers, testConnection, fetchModels,
     saveSettings, syncMode, syncProvider,
     browseFolder, addProject, renameProject, removeProject, loadProjectFiles, readProjectFile,
-    renameConv, deleteConv, compactConv, undoTurn, refreshContext, checkUpdates,
+    renameConv, deleteConv, compactConv, undoTurn, refreshContext, fetchUsage, clearUsage, checkUpdates,
   };
 })();

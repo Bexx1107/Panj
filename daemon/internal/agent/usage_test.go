@@ -9,10 +9,16 @@ import (
 )
 
 func TestEstimateModelCostUSD(t *testing.T) {
-	// 1. Local Ollama should be 0.0
+	// 1. Local Ollama, llama.cpp, LM Studio should be 0.0
 	cost, inRate, outRate := EstimateModelCostUSD("qwen2.5-coder:7b", "ollama", 1000000, 1000000)
 	if cost != 0.0 || inRate != 0.0 || outRate != 0.0 {
 		t.Fatalf("expected 0.0 for local ollama, got cost=%v, in=%v, out=%v", cost, inRate, outRate)
+	}
+	for _, prov := range []string{"llamacpp", "lmstudio"} {
+		cLoc, inLoc, outLoc := EstimateModelCostUSD("Cvetka-R1-27B-Q4_K_M.gguf", prov, 1000000, 1000000)
+		if cLoc != 0.0 || inLoc != 0.0 || outLoc != 0.0 {
+			t.Fatalf("expected 0.0 for local %s, got cost=%v, in=%v, out=%v", prov, cLoc, inLoc, outLoc)
+		}
 	}
 
 	// 2. Ollama Cloud
@@ -185,6 +191,16 @@ func TestUsageLedger_RecordAndSummary(t *testing.T) {
 	}
 	if session["total_tokens"].(int) != 1200 {
 		t.Errorf("expected 1200 tokens, got %v", session["total_tokens"])
+	}
+	recent, ok := summary["recent"].([]map[string]any)
+	if !ok || len(recent) != 1 {
+		t.Fatalf("expected 1 recent entry in summary, got %+v", summary["recent"])
+	}
+	if recent[0]["input_tokens"].(int) != 1000 || recent[0]["output_tokens"].(int) != 200 {
+		t.Errorf("unexpected recent entry fields: %+v", recent[0])
+	}
+	if lp, ok := summary["ledger_path"].(string); !ok || lp == "" {
+		t.Errorf("expected non-empty ledger_path, got %v", summary["ledger_path"])
 	}
 
 	report, ok := summary["markdown_report"].(string)

@@ -310,7 +310,7 @@ func buildTurnSystemPrompt(hm *HarnessManager, p turnPromptParams) string {
 		return sysBuilder.String()
 	}
 
-	sysBuilder.WriteString(fmt.Sprintf("You are Unjess v%s (Native Go Daemon + Rust Desktop Harness), an autonomous expert coding agent with direct access to local development tools.\n", version.Current))
+	sysBuilder.WriteString(fmt.Sprintf("You are Panj v%s (Native Go Daemon + Rust Desktop Harness), an autonomous expert coding agent with direct access to local development tools.\n", version.Current))
 	sysBuilder.WriteString(fmt.Sprintf("Workspace root: %s\n", p.wsPath))
 	if runtime.GOOS == "windows" {
 		sysBuilder.WriteString("Tool execution environment: Windows PowerShell (powershell.exe). Use PowerShell syntax for commands (prefer `@'...'@` single-quoted here-strings for multiline literals, pass `-Depth` to `ConvertTo-Json`, and do not pipe slow commands into `Select-Object -First` when full output is needed).\n")

@@ -348,6 +348,113 @@
   height: 40px;
 }
 
+/* Usage / Poraba tab */
+.usage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.usage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.usage-card {
+  background: var(--surf);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--top-sheen);
+  padding: 11px 12px;
+  display: grid;
+  gap: 3px;
+}
+
+.usage-card span {
+  font-size: 0.7rem;
+  color: var(--fg-muted);
+}
+
+.usage-card b {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.usage-card small {
+  font-size: 0.69rem;
+  color: var(--fg-muted);
+}
+
+.usage-subhead {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--fg-secondary);
+  margin-top: 4px;
+}
+
+.usage-log-wrap {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.74rem;
+}
+
+.usage-table th,
+.usage-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.usage-table thead th {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--fg-muted);
+  background: var(--track);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.usage-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.usage-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.usage-table .muted {
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.usage-conv {
+  font-weight: 500;
+  color: var(--fg);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usage-model {
+  font-size: 0.68rem;
+  color: var(--fg-muted);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Generic dialog */
 .dialog {
   width: min(520px, 100%);

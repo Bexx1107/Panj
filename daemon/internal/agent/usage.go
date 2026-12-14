@@ -13,7 +13,25 @@ import (
 	"time"
 
 	"panj-daemon/internal/memory"
+	"panj-daemon/internal/tools"
 )
+
+var (
+	cachedCoreToolsTokensOnce sync.Once
+	cachedCoreToolsTokens     int
+)
+
+func coreToolsSchemaTokens() int {
+	cachedCoreToolsTokensOnce.Do(func() {
+		if b, err := json.Marshal(tools.CoreToolDefinitions()); err == nil {
+			cachedCoreToolsTokens = len(b) / 4
+		}
+		if cachedCoreToolsTokens <= 0 {
+			cachedCoreToolsTokens = 1850
+		}
+	})
+	return cachedCoreToolsTokens
+}
 
 // UsageRecord tracks token consumption and estimated cost for an agent or subagent turn.
 type UsageRecord struct {
@@ -97,8 +115,8 @@ func EstimateModelCostUSD(model, provider string, inputTokens, outputTokens int)
 	lowerModel := strings.ToLower(model)
 	lowerProvider := strings.ToLower(provider)
 
-	// Local Ollama models (free)
-	if lowerProvider == "ollama" && !strings.HasSuffix(lowerModel, ":cloud") {
+	// Local models (free)
+	if lowerProvider == "llamacpp" || lowerProvider == "lmstudio" || (lowerProvider == "ollama" && !strings.HasSuffix(lowerModel, ":cloud")) {
 		return 0.0, 0.0, 0.0
 	}
 
@@ -405,13 +423,23 @@ func (hm *HarnessManager) GetUsageSummary(convID string) map[string]any {
 	usageLedgerMu.Unlock()
 
 	targetConvID := strings.TrimSpace(convID)
-	if targetConvID == "" {
-		hm.mu.RLock()
-		if actID, ok := hm.state["active_conversation_id"].(string); ok {
-			targetConvID = actID
-		}
-		hm.mu.RUnlock()
+	convTitleByID := make(map[string]string)
+	hm.mu.RLock()
+	if actID, ok := hm.state["active_conversation_id"].(string); ok && targetConvID == "" {
+		targetConvID = actID
 	}
+	if convs, ok := hm.state["conversations"].([]any); ok {
+		for _, c := range convs {
+			if cm, ok := c.(map[string]any); ok {
+				id := strings.TrimSpace(fmt.Sprint(cm["id"]))
+				title := strings.TrimSpace(fmt.Sprint(cm["title"]))
+				if id != "" && title != "" && title != "<nil>" {
+					convTitleByID[id] = title
+				}
+			}
+		}
+	}
+	hm.mu.RUnlock()
 
 	now := time.Now()
 	nowUnix := now.Unix()
@@ -511,6 +539,27 @@ func (hm *HarnessManager) GetUsageSummary(convID string) map[string]any {
 		}
 	}
 
+	limitRecent := 60
+	if len(records) < limitRecent {
+		limitRecent = len(records)
+	}
+	recent := make([]map[string]any, 0, limitRecent)
+	for i := len(records) - 1; i >= 0 && len(recent) < limitRecent; i-- {
+		r := records[i]
+		recent = append(recent, map[string]any{
+			"id":            r.ID,
+			"timestamp":     r.Timestamp,
+			"conv_id":       r.ConvID,
+			"conv_title":    convTitleByID[r.ConvID],
+			"model":         r.Model,
+			"provider":      r.Provider,
+			"input_tokens":  r.InputTokens,
+			"output_tokens": r.OutputTokens,
+			"total_tokens":  r.TotalTokens,
+			"cost_usd":      math.Round(r.CostUSD*10000) / 10000,
+		})
+	}
+
 	return map[string]any{
 		"session":  sessionBucket.toMap(),
 		"day":      dayBucket.toMap(),
@@ -529,8 +578,17 @@ func (hm *HarnessManager) GetUsageSummary(convID string) map[string]any {
 		},
 		"by_model":        byModel,
 		"models":          byModel,
+		"recent":          recent,
+		"ledger_path":     usageLedgerFilePath(),
 		"markdown_report": sb.String(),
 	}
+}
+
+// ClearUsageLedger removes all recorded token usage entries from disk.
+func (hm *HarnessManager) ClearUsageLedger() error {
+	usageLedgerMu.Lock()
+	defer usageLedgerMu.Unlock()
+	return saveUsageLedgerLocked(make([]UsageRecord, 0))
 }
 
 // GetContextUsage analyzes context window capacity and current breakdown.
@@ -541,8 +599,6 @@ func (hm *HarnessManager) GetContextUsage(convID string) map[string]any {
 // GetContextUsageWithModel analyzes context window capacity with an optional active model override.
 func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride string) map[string]any {
 	hm.mu.Lock()
-	defer hm.mu.Unlock()
-
 	targetConvID := strings.TrimSpace(convID)
 	if targetConvID == "" {
 		if actID, ok := hm.state["active_conversation_id"].(string); ok {
@@ -558,7 +614,7 @@ func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride 
 			break
 		}
 	}
-	if targetConv == nil && len(convs) > 0 {
+	if targetConv == nil && len(convs) > 0 && strings.TrimSpace(convID) == "" {
 		if first, ok := convs[0].(map[string]any); ok {
 			targetConv = first
 			targetConvID = fmt.Sprint(first["id"])
@@ -606,28 +662,50 @@ func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride 
 		}
 		wsPath = fmt.Sprint(targetConv["workspace"])
 	}
-	if modelName == "" || modelName == "<nil>" {
-		if hm.settings != nil && strings.TrimSpace(hm.settings.Model) != "" {
+	provider := ""
+	override := 0
+	if hm.settings != nil {
+		provider = strings.TrimSpace(hm.settings.Provider)
+		override = hm.settings.ContextWindowOverride
+		if modelName == "" || modelName == "<nil>" {
 			modelName = strings.TrimSpace(hm.settings.Model)
-		} else {
-			modelName = "claude-sonnet-3-5"
 		}
+	}
+	if modelName == "" || modelName == "<nil>" {
+		modelName = "claude-sonnet-3-5"
 	}
 	if wsPath == "" || wsPath == "<nil>" {
 		if actWS, ok := hm.state["active_workspace"].(string); ok {
 			wsPath = actWS
 		}
 	}
+	hm.mu.Unlock()
 
-	override := 0
-	if hm.settings != nil {
-		override = hm.settings.ContextWindowOverride
+	// Probe live server outside hm.mu lock so slow/offline local endpoints never stall state locks.
+	limit, limitSource := hm.ResolveModelContextLimit(provider, modelName, override)
+	if limit <= 0 {
+		limit = 32768
 	}
-	limit := GetModelContextLimit(modelName, override)
 
-	// Breakdown estimation for active session
-	systemPromptTokens := 1650
-	toolsTokens := 1850
+	// Real system prompt & tool schemas size for the active mode/model
+	isChatMode := wsPath == "" || wsPath == "__quick__" ||
+		strings.HasSuffix(strings.ToLower(strings.ReplaceAll(wsPath, "\\", "/")), "/quick-chat")
+	isCvetka := strings.Contains(strings.ToLower(modelName), "cvetka")
+	sysPrompt := buildTurnSystemPrompt(hm, turnPromptParams{
+		wsPath:        wsPath,
+		model:         modelName,
+		provider:      provider,
+		isChatMode:    isChatMode,
+		isCvetkaModel: isCvetka,
+	})
+	systemPromptTokens := len(sysPrompt) / 4
+	if systemPromptTokens < 1 {
+		systemPromptTokens = 1
+	}
+	toolsTokens := 0
+	if !isChatMode || !isCvetka {
+		toolsTokens = coreToolsSchemaTokens()
+	}
 	memoryTokens := len(memory.FormatForSystemPrompt(wsPath, 12)) / 4
 
 	extractTurnToolTokens := func(tm map[string]any) int {
@@ -644,7 +722,18 @@ func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride 
 		return tok
 	}
 
+	hm.mu.RLock()
+	convs, _ = hm.state["conversations"].([]any)
+	targetConv = nil
+	for _, c := range convs {
+		if cm, ok := c.(map[string]any); ok && cm["id"] == targetConvID {
+			targetConv = cm
+			break
+		}
+	}
+
 	var historyUserTokens, historyAgentTokens, historyToolsTokens int
+	var latestLastPrompt, latestOutTokens int
 	if targetConv != nil {
 		if turns, ok := targetConv["turns"].([]any); ok {
 			for _, t := range turns {
@@ -661,12 +750,43 @@ func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride 
 				} else {
 					historyAgentTokens += (len(text) + len(thinking)) / 4
 					historyToolsTokens += extractTurnToolTokens(tm)
+					if lp := getInt(tm, "last_prompt_tokens"); lp > 0 {
+						latestLastPrompt = lp
+						latestOutTokens = getInt(tm, "tokens_out")
+					}
 				}
 			}
 		}
 	}
 
 	totalActiveContext := systemPromptTokens + toolsTokens + memoryTokens + historyUserTokens + historyAgentTokens + historyToolsTokens
+	measured := false
+	if latestLastPrompt > 0 {
+		measuredTotal := latestLastPrompt + latestOutTokens
+		totalActiveContext = measuredTotal
+		measured = true
+		fixedSys := systemPromptTokens + toolsTokens + memoryTokens
+		if measuredTotal < fixedSys {
+			historyUserTokens = 0
+			historyAgentTokens = 0
+			historyToolsTokens = 0
+		} else {
+			remaining := measuredTotal - fixedSys
+			if historyToolsTokens > remaining {
+				historyToolsTokens = remaining
+				historyUserTokens = 0
+				historyAgentTokens = 0
+			} else {
+				remNonTools := remaining - historyToolsTokens
+				if historyUserTokens > remNonTools {
+					historyUserTokens = remNonTools
+					historyAgentTokens = 0
+				} else {
+					historyAgentTokens = remNonTools - historyUserTokens
+				}
+			}
+		}
+	}
 	usagePercent := (float64(totalActiveContext) / float64(limit)) * 100.0
 
 	// Sessions list
@@ -690,6 +810,9 @@ func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride 
 			cModel = modelName
 		}
 		cLimit := GetModelContextLimit(cModel, override)
+		if cID == targetConvID {
+			cLimit = limit
+		}
 
 		var cUser, cAgent, cTools int
 		var turnsCount int
@@ -730,6 +853,7 @@ func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride 
 			"updated_at":           cm["updated_at"],
 		})
 	}
+	hm.mu.RUnlock()
 
 	var sb strings.Builder
 	sb.WriteString("# Context Window Analysis\n\n")
@@ -784,6 +908,8 @@ func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride 
 		},
 		"total_context_tokens": totalActiveContext,
 		"context_limit":        limit,
+		"context_limit_source": limitSource,
+		"measured":             measured,
 		"percentage":           math.Round(usagePercent*10) / 10,
 		"usage_percent":        math.Round(usagePercent*10) / 10,
 		"sessions":             sessionsList,

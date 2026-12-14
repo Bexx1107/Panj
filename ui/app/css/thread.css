@@ -583,6 +583,16 @@
   height: 14px;
 }
 
+.msg-tokens {
+  margin-left: auto;
+  font-size: 0.7rem;
+  color: var(--fg-muted);
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--track);
+  white-space: nowrap;
+}
+
 .working {
   display: inline-flex;
   align-items: center;

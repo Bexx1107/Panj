@@ -172,6 +172,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/harness/state", s.handleGetState)
 	mux.HandleFunc("GET /api/harness/live", s.handleGetLive)
 	mux.HandleFunc("GET /api/harness/usage", s.handleGetUsage)
+	mux.HandleFunc("DELETE /api/harness/usage", s.handleClearUsage)
 	mux.HandleFunc("GET /api/harness/context", s.handleGetContext)
 	mux.HandleFunc("POST /api/harness/abort", s.handleAbort)
 	mux.HandleFunc("POST /api/harness/undo", s.handleUndoTurn)

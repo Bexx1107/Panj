@@ -332,7 +332,7 @@ func (hm *HarnessManager) RunAgentTurn(ctx context.Context, req ChatTurnRequest)
 		}
 
 		// #1 KV-Cache-Friendly Intra-Turn Context Compaction & Dynamic Auto-Compact
-		modelLimit := GetModelContextLimit(model, ctxOverride)
+		modelLimit, _ := hm.ResolveModelContextLimit(provider, model, ctxOverride)
 		if modelLimit <= 0 {
 			modelLimit = 200000
 		}
@@ -1285,7 +1285,7 @@ func (hm *HarnessManager) RunAgentTurn(ctx context.Context, req ChatTurnRequest)
 			if lastPromptTokens > curCtxTok {
 				curCtxTok = lastPromptTokens
 			}
-			curModelLimit := GetModelContextLimit(model, ctxOverride)
+			curModelLimit, _ := hm.ResolveModelContextLimit(provider, model, ctxOverride)
 			curCostUSD, _, _, _ := EstimateModelCostWithCacheUSD(model, provider, totalTokensIn, totalTokensOut, totalCacheReadTokens, totalCacheWriteTokens)
 			elapsedSec := int(time.Since(live.StartedAt).Seconds())
 			messages[len(messages)-1].Content += "\n\n" + formatLiveResourceMeter(curCtxTok, curModelLimit, autoCompactTokens, curCostUSD, elapsedSec, iter+1, maxIter)
@@ -1315,6 +1315,7 @@ func (hm *HarnessManager) RunAgentTurn(ctx context.Context, req ChatTurnRequest)
 		loopErr:               loopErr,
 		totalTokensIn:         totalTokensIn,
 		totalTokensOut:        totalTokensOut,
+		lastPromptTokens:      lastPromptTokens,
 		totalCacheReadTokens:  totalCacheReadTokens,
 		totalCacheWriteTokens: totalCacheWriteTokens,
 	}), nil

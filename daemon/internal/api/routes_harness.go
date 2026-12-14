@@ -32,6 +32,18 @@ func (s *Server) handleGetUsage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, summary)
 }
 
+func (s *Server) handleClearUsage(w http.ResponseWriter, r *http.Request) {
+	if s.Harness == nil {
+		writeError(w, http.StatusInternalServerError, "Harness not initialized")
+		return
+	}
+	if err := s.Harness.ClearUsageLedger(); err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to clear usage ledger: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
 func (s *Server) handleGetContext(w http.ResponseWriter, r *http.Request) {
 	convID := r.URL.Query().Get("conv_id")
 	if convID == "" {

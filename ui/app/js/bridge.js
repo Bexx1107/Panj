@@ -272,6 +272,10 @@
       turnId: turn.id || '',
       time: turn.timestamp || clockNow(),
       undo: diffs.length > 0 || (Array.isArray(turn.snapshots) && turn.snapshots.length > 0),
+      tokensIn: Number(turn.tokens_in || 0),
+      tokensOut: Number(turn.tokens_out || 0),
+      elapsedS: Number(turn.elapsed_s || 0),
+      tokensEstimated: !!turn.tokens_estimated,
       parts,
     };
   };

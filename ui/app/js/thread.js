@@ -4,7 +4,7 @@
   'use strict';
 
   const P = (window.Panj = window.Panj || {});
-  const { $, esc, md } = P.u;
+  const { $, esc, md, fmtK } = P.u;
   const { ico, hexFlower } = P.icons;
   const { dom, ui, live, activeConv, currentProject } = P.store;
 
@@ -171,11 +171,21 @@
       if (m.approval && m.approval.state === 'pending') {
         body += approvalHtml(m, idx);
       } else {
+        const tokIn = Number(m.tokensIn || 0);
+        const tokOut = Number(m.tokensOut || 0);
+        let tokHtml = '';
+        if (tokIn > 0 || tokOut > 0) {
+          const prefix = m.tokensEstimated ? '~' : '';
+          const speed = m.elapsedS >= 0.2 && tokOut > 0 ? ` · ${Math.round(tokOut / m.elapsedS)} ž/s` : '';
+          const tokTitle = `Vhod: ${tokIn.toLocaleString('sl-SI')} · Izhod: ${tokOut.toLocaleString('sl-SI')} žetonov${speed}`;
+          tokHtml = `<span class="msg-tokens mono" title="${esc(tokTitle)}">${prefix}↑ ${fmtK(tokIn)} · ↓ ${fmtK(tokOut)}</span>`;
+        }
         body += `
           <div class="msg-actions">
             <button type="button" class="g-btn g-btn--ghost" data-act="copy-msg">${ico('copy')}<span>Kopiraj</span></button>
             ${isLast ? `<button type="button" class="g-btn g-btn--ghost" data-act="regenerate" data-idx="${idx}">${ico('redo')}<span>Ponovi</span></button>` : ''}
             ${m.undo && hasPending ? `<button type="button" class="g-btn g-btn--ghost" data-act="reject-all">${ico('undo')}<span>Razveljavi spremembe</span></button>` : ''}
+            ${tokHtml}
           </div>`;
       }
     }
@@ -198,15 +208,17 @@
 
   // Token stats: prefer real daemon context stats when available.
   const contextStats = (c) => {
+    const def = ui.ctxDefaults || { max: 32768, system: 0, source: 'default' };
     if (c && c.contextUsage && c.contextUsage.max > 0) return c.contextUsage;
-    const max = 32768;
-    if (!c) return { system: 0, convo: 0, files: 0, total: 0, max };
+    const max = def.max || 32768;
+    const system = def.system || 0;
+    const source = def.source || 'default';
+    if (!c) return { system: 0, convo: 0, files: 0, total: 0, max, source };
     const from = c.compactAt || 0;
     const msgs = c.messages.slice(from);
     const convo = Math.round(JSON.stringify(msgs.map((m) => [m.text, m.parts])).length / 3.6) + (from ? 600 : 0);
     const files = msgs.reduce((n, m) => n + (m.attach || []).reduce((k, a) => k + (a.image ? 850 : 1200), 0), 0);
-    const system = 1400;
-    return { system, convo, files, total: system + convo + files, max };
+    return { system, convo, files, total: system + convo + files, max, source };
   };
 
   const updateContextRing = () => {
