@@ -273,19 +273,43 @@
 
   const applyScale = () => {
     app.style.setProperty('--ui-scale', String(scale()));
+    applyLayout();
   };
 
+  const MIN_MAIN = 500;
+
   const applyLayout = () => {
-    shell.style.setProperty('--left-w', state.ui.leftOpen ? `${state.ui.left}px` : '0px');
-    shell.style.setProperty('--right-w', state.ui.rightOpen ? `${state.ui.right}px` : '0px');
+    let leftW = state.ui.leftOpen ? state.ui.left : 0;
+    let rightW = state.ui.rightOpen ? state.ui.right : 0;
+    const shellW = shell.offsetWidth;
+    if (shellW > 0 && leftW + rightW > shellW - MIN_MAIN) {
+      let excess = leftW + rightW - (shellW - MIN_MAIN);
+      if (rightW > 0) {
+        const take = Math.min(excess, Math.max(0, rightW - LIMITS.right[0]));
+        rightW -= take;
+        excess -= take;
+      }
+      if (leftW > 0 && excess > 0) {
+        const take = Math.min(excess, Math.max(0, leftW - LIMITS.left[0]));
+        leftW -= take;
+      }
+    }
+    shell.style.setProperty('--left-w', `${leftW}px`);
+    shell.style.setProperty('--right-w', `${rightW}px`);
     app.dataset.left = state.ui.leftOpen ? 'open' : 'closed';
     app.dataset.right = state.ui.rightOpen ? 'open' : 'closed';
   };
 
   const clampW = (side, w) => {
     const [mn, mx] = LIMITS[side];
-    return Math.max(mn, Math.min(mx, Math.round(w)));
+    const other = side === 'left'
+      ? (state.ui.rightOpen ? state.ui.right : 0)
+      : (state.ui.leftOpen ? state.ui.left : 0);
+    const availMax = shell.offsetWidth ? Math.max(mn, shell.offsetWidth - other - MIN_MAIN) : mx;
+    return Math.max(mn, Math.min(mx, availMax, Math.round(w)));
   };
+
+  window.addEventListener('resize', applyLayout);
 
   const startResize = (side, e) => {
     if (e.button !== 0) return;

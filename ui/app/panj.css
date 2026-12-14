@@ -612,6 +612,7 @@ kbd {
 .main {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   min-height: 0;
   min-width: 0;
@@ -620,6 +621,7 @@ kbd {
 .view {
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   position: relative;
 }
 
@@ -628,6 +630,7 @@ kbd {
   margin: 0 auto;
   padding: 28px 28px 24px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 26px;
 }
 
@@ -743,6 +746,7 @@ kbd {
 
 .msg-agent-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
 }
@@ -1264,6 +1268,7 @@ kbd {
   border-radius: 6px;
   box-shadow: var(--top-sheen), 0 10px 30px -22px rgba(0, 0, 0, 0.45);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   transition: border-color 130ms ease, box-shadow 130ms ease;
 }
 
@@ -1303,8 +1308,24 @@ kbd {
 .composer-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 6px 8px 8px;
+}
+
+.composer-bar .g-btn,
+.composer-bar .g-seg-btn,
+.composer-bar .g-segment,
+.ctx-ring {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#model-pick-label {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .composer-bar .g-segment {
