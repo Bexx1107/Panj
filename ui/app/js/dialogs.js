@@ -54,8 +54,16 @@
     } else {
       const content = p ? DATA.files[`${p.id}:${path}`] : null;
       if (content) body = codeHtml(content, false, true);
-      else if (/\.(pdf|jpe?g|png|gif|webp)$/i.test(path)) body = emptyBox('image', 'Predogled te vrste datoteke bo na voljo, ko bo Panj povezan z daemonom.');
-      else body = emptyBox('file', 'Vsebina datoteke se bo naložila iz daemona, ko bo ta povezan.');
+      else if (P.api.isOnline() && p && /\.(jpe?g|png|gif|webp|bmp)$/i.test(path)) {
+        const rawUrl = `/api/harness/raw?workspace=${encodeURIComponent(p.path)}&path=${encodeURIComponent(path)}`;
+        body = `<div style="padding:16px;text-align:center"><img src="${rawUrl}" alt="${esc(path)}" style="max-width:100%;max-height:70vh;border-radius:6px" /></div>`;
+      } else if (P.api.isOnline() && p && !/\.pdf$/i.test(path)) {
+        body = emptyBox('file', 'Nalagam datoteko …');
+      } else if (/\.(pdf|jpe?g|png|gif|webp)$/i.test(path)) {
+        body = emptyBox('image', 'Predogled te vrste datoteke še ni podprt v oknu.');
+      } else {
+        body = emptyBox('file', 'Vsebina datoteke se bo naložila iz daemona, ko bo ta povezan.');
+      }
     }
     const idx = change ? activeConv().changes.indexOf(change) : -1;
     const foot = `
@@ -66,6 +74,17 @@
            <button type="button" class="g-btn g-btn--primary g-btn--sm" data-act="accept-change" data-i="${idx}" data-close="1">${ico('check')}<span>Sprejmi</span></button>`
         : `<button type="button" class="g-btn g-btn--matte g-btn--sm" data-act="close-dialog">Zapri</button>`}`;
     openDialog({ title: path, icon, mono: true, wide: true, body, foot, onMount: () => {} });
+    if (!change && P.api.isOnline() && p && !/\.(pdf|jpe?g|png|gif|webp|bmp)$/i.test(path)) {
+      P.api.readProjectFile(p, path).then((res) => {
+        const bEl = $('#dialog-body');
+        if (!bEl) return;
+        const lines = String(res?.content ?? '').split(/\r?\n/);
+        bEl.innerHTML = codeHtml(lines, false, true);
+      }).catch((err) => {
+        const bEl = $('#dialog-body');
+        if (bEl) bEl.innerHTML = emptyBox('file', `Datoteke ni bilo mogoče prebrati: ${err.message}`);
+      });
+    }
   };
 
   const openNewProject = () => {
@@ -83,12 +102,25 @@
         </div>
         <div class="field-error" id="dialog-err" hidden></div>`,
       foot: `<button type="button" class="g-btn g-btn--ghost" data-act="close-dialog">Prekliči</button><button type="button" class="g-btn g-btn--primary" data-act="dialog-submit">Ustvari projekt</button>`,
-      onSubmit: () => {
+      onSubmit: async () => {
         const name = $('#np-name').value.trim();
         const path = $('#np-path').value.trim();
         if (!name) { dialogError('Vpiši ime projekta.'); $('#np-name').focus(); return; }
         if (state.projects.some((p) => p.name.toLowerCase() === name.toLowerCase())) { dialogError('Projekt s tem imenom že obstaja.'); return; }
-        const p = { id: `p${uid()}`, name, path: path || name, open: true, files: pendingTree || [] };
+        let files = pendingTree || [];
+        let resolvedPath = path || name;
+        if (P.api.isOnline()) {
+          if (!path) { dialogError('Vpiši ali izberi pot do mape projekta.'); $('#np-path').focus(); return; }
+          try {
+            const res = await P.api.addProject(path, name);
+            if (res?.workspace?.path) resolvedPath = res.workspace.path;
+            if (Array.isArray(res?.workspace_files)) files = P.bridge.workspaceFilesToTree(res.workspace_files);
+          } catch (err) {
+            dialogError(err.message || 'Dodajanje projekta ni uspelo.');
+            return;
+          }
+        }
+        const p = { id: `p${uid()}`, name, path: resolvedPath, open: true, files };
         state.projects.push(p);
         closeDialog();
         P.sidebar.startNewChat(p.id);

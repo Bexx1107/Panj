@@ -806,6 +806,7 @@ func (hm *HarnessManager) executeSubagentLoop(parentCtx context.Context, sr *Sub
 				"ollama-api": hm.settings.OllamaAPIBaseURL,
 				"llamacpp":   hm.settings.LlamaCppBaseURL,
 				"lmstudio":   hm.settings.LMStudioBaseURL,
+				"openai":     hm.settings.OpenAIBaseURL,
 				"kimi":       hm.settings.KimiBaseURL,
 				"qwen":       hm.settings.QwenBaseURL,
 			},

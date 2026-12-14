@@ -52,7 +52,7 @@
 
   const save = () => {
     try {
-      localStorage.setItem(STORE, JSON.stringify(state, (k, v) => (k === 'url' && typeof v === 'string' && v.startsWith('blob:') ? undefined : v)));
+      localStorage.setItem(STORE, JSON.stringify(state, (k, v) => ((k === 'file' || (k === 'url' && typeof v === 'string' && v.startsWith('blob:'))) ? undefined : v)));
     } catch (_) { /* storage unavailable */ }
   };
 

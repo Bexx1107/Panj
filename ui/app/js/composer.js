@@ -26,7 +26,7 @@
   const addFiles = (files) => {
     Array.from(files).forEach((f) => {
       const image = (f.type || '').startsWith('image/');
-      attachments.push({ name: f.name, size: fmtSize(f.size), image, url: image ? URL.createObjectURL(f) : null });
+      attachments.push({ name: f.name, size: fmtSize(f.size), image, file: f, url: image ? URL.createObjectURL(f) : null });
     });
     renderAttach();
     dom.input.focus();
@@ -57,22 +57,31 @@
       state.convs.push(c);
       state.activeId = c.id;
     }
-    c.messages.push({ role: 'user', text, attach: attachments.map((a) => ({ ...a })) });
+    const pendingFiles = attachments;
+    c.messages.push({ role: 'user', text, attach: pendingFiles.map(({ file, ...rest }) => rest) });
     attachments = [];
     renderAttach();
     dom.input.value = '';
     autosize();
     closePops();
-    P.api.runAgent(c, text);
+    P.api.runAgent(c, text, pendingFiles);
     P.renderAll();
     P.thread.scrollBottom();
   };
 
-  const compactNow = () => {
+  const compactNow = async () => {
     const c = activeConv();
     if (!c || c.messages.length < 3) {
       toast('Pogovor je prekratek za strnjevanje.');
       return;
+    }
+    if (P.api.isOnline() && c.serverId) {
+      try {
+        await P.api.compactConv(c);
+      } catch (err) {
+        toast(`Strnjevanje ni uspelo: ${err.message}`);
+        return;
+      }
     }
     c.compactAt = c.messages.length - 1;
     save();

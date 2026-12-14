@@ -230,6 +230,8 @@ func (s *Server) handleProviderModels(w http.ResponseWriter, r *http.Request) {
 				baseURL = strings.TrimRight(strings.TrimSpace(s.Settings.LlamaCppBaseURL), "/")
 			case "lmstudio":
 				baseURL = strings.TrimRight(strings.TrimSpace(s.Settings.LMStudioBaseURL), "/")
+			case "openai":
+				baseURL = strings.TrimRight(strings.TrimSpace(s.Settings.OpenAIBaseURL), "/")
 			}
 		}
 	}

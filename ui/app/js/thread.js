@@ -129,7 +129,10 @@
     const isLast = idx === c.messages.length - 1;
     let body;
     if (m.pending) {
-      body = `<div class="working">${hexFlower()}<span>Razmišlja …</span></div>`;
+      const liveParts = (m.parts && m.parts.length) ? m.parts.map(partHtml).join('') : '';
+      const appr = (m.approval && m.approval.state === 'pending') ? approvalHtml(m, idx) : '';
+      const statusText = appr ? 'Čaka na tvojo potrditev …' : 'Razmišlja …';
+      body = `${liveParts}${appr}<div class="working">${hexFlower()}<span>${statusText}</span></div>`;
     } else {
       body = m.parts.map(partHtml).join('');
       if (m.approval && m.approval.state === 'pending') {
@@ -160,8 +163,9 @@
     return 'Dober večer.';
   };
 
-  // Rough token estimate for the context ring.
+  // Token stats: prefer real daemon context stats when available.
   const contextStats = (c) => {
+    if (c && c.contextUsage && c.contextUsage.max > 0) return c.contextUsage;
     const max = 32768;
     if (!c) return { system: 0, convo: 0, files: 0, total: 0, max };
     const from = c.compactAt || 0;

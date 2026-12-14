@@ -270,9 +270,10 @@
     discardSettings();
   };
 
-  const saveSettings = () => {
+  const saveSettings = async () => {
     const draft = getDraft();
     if (!draft) return;
+    const prev = getState().settings;
     getState().settings = draft;
     setDraft(null);
     closeOverlay(dom.settingsEl);
@@ -280,6 +281,15 @@
     P.layout.applyTheme();
     P.layout.applyScale();
     P.renderAll();
+    if (P.api.isOnline()) {
+      try {
+        await P.api.saveSettings(draft, prev);
+        toast('Nastavitve so shranjene.');
+      } catch (err) {
+        toast(`Napaka pri shranjevanju: ${err.message}`);
+      }
+      return;
+    }
     toast('Nastavitve so shranjene.');
   };
 
@@ -361,9 +371,23 @@
     });
   };
 
-  const checkUpdates = () => {
+  const checkUpdates = async () => {
     sui.update = { state: 'testing', msg: 'Preverjam posodobitve …' };
     renderSettings();
+    if (P.api.isOnline()) {
+      try {
+        const res = await P.api.checkUpdates();
+        if (res?.update_available) {
+          sui.update = { state: 'info', msg: `Na voljo je posodobitev ${res.latest_version}.` };
+        } else {
+          sui.update = { state: 'ok', msg: `Imaš najnovejšo različico (${res?.current_version || '0.1.0'}).` };
+        }
+      } catch (err) {
+        sui.update = { state: 'err', msg: `Preverjanje ni uspelo: ${err.message}` };
+      }
+      if (getDraft() && settingsSection === 'updates') renderSettings();
+      return;
+    }
     setTimeout(() => {
       sui.update = { state: 'ok', msg: 'Imaš najnovejšo različico (0.1.0).' };
       if (getDraft() && settingsSection === 'updates') renderSettings();

@@ -1,10 +1,10 @@
-// Panj · backend boundary (simulated agent + direct provider checks until panjd is wired).
+// Panj · backend boundary (live panjd Go daemon + offline preview fallback).
 
 (() => {
   'use strict';
 
   const P = (window.Panj = window.Panj || {});
-  const { clockNow } = P.u;
+  const { clockNow, uid } = P.u;
   const { PROVIDERS, providerReady } = P.providers;
   const { getState, getDraft, live, project, convById, activeConv, save } = P.store;
 
@@ -17,7 +17,37 @@
     [/test|zaženi|zazeni|poženi|pozeni|ukaz|build|prevedi kodo/i, 'pytest -q'],
   ];
 
-  const timers = new Map(); // convId -> timeout id (simulated agent)
+  const timers = new Map();
+  const livePollers = new Map();
+  let daemonOnline = false;
+
+  const isOnline = () => daemonOnline;
+
+  const req = async (method, path, body, timeoutMs = 0) => {
+    const opts = {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+    };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    let ctrl;
+    let to;
+    if (timeoutMs > 0) {
+      ctrl = new AbortController();
+      opts.signal = ctrl.signal;
+      to = setTimeout(() => ctrl.abort(), timeoutMs);
+    }
+    try {
+      const r = await fetch(path, opts);
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        throw new Error(data.error || data.message || `HTTP ${r.status}`);
+      }
+      return data;
+    } finally {
+      if (to) clearTimeout(to);
+    }
+  };
 
   const pickCommand = (text) => {
     const rule = COMMAND_RULES.find(([re]) => re.test(text));
@@ -53,6 +83,130 @@
     playDone();
   };
 
+  const stopPoller = (id) => {
+    if (livePollers.has(id)) {
+      clearInterval(livePollers.get(id));
+      livePollers.delete(id);
+    }
+  };
+
+  const clearTimers = (id) => {
+    if (id !== undefined) {
+      clearTimeout(timers.get(id));
+      timers.delete(id);
+      stopPoller(id);
+      return;
+    }
+    timers.forEach((t) => clearTimeout(t));
+    timers.clear();
+    livePollers.forEach((p) => clearInterval(p));
+    livePollers.clear();
+  };
+
+  const refreshContext = async (c) => {
+    if (!daemonOnline || !c || !c.serverId) return;
+    try {
+      const s = getState().settings;
+      const model = s.providers[s.provider]?.model || '';
+      const q = new URLSearchParams({ conv_id: c.serverId });
+      if (model) q.set('model', model);
+      const u = await req('GET', `/api/harness/context?${q.toString()}`);
+      const max = Number(u.context_limit || 32768);
+      const system = Number(u.system_prompt_tokens || 0) + Number(u.tools_tokens || 0) + Number(u.memory_tokens || 0);
+      const convo = Number(u.history_user_tokens || 0) + Number(u.history_agent_tokens || 0);
+      const files = Number(u.history_tools_tokens || 0);
+      c.contextUsage = { system, convo, files, total: Number(u.total_context_tokens || system + convo + files), max };
+      if (getState().activeId === c.id) P.thread.updateContextRing();
+    } catch (_) { /* keep local estimate */ }
+  };
+
+  const loadProjectFiles = async (p) => {
+    if (!daemonOnline || !p || !p.path) return;
+    try {
+      const data = await req('GET', `/api/harness/files?workspace=${encodeURIComponent(p.path)}`);
+      p.files = P.bridge.workspaceFilesToTree(data.files || []);
+      save();
+      if (P.store.currentProject()?.id === p.id) P.inspector.renderInspector();
+    } catch (_) { /* ignore missing dir */ }
+  };
+
+  const readProjectFile = async (p, relPath) => {
+    if (!daemonOnline || !p) return null;
+    return req('GET', `/api/harness/file?workspace=${encodeURIComponent(p.path)}&path=${encodeURIComponent(relPath)}`);
+  };
+
+  const bootstrap = async () => {
+    try {
+      await req('GET', '/api/health', undefined, 1500);
+      daemonOnline = true;
+    } catch (_) {
+      daemonOnline = false;
+      return;
+    }
+
+    try {
+      const state = getState();
+      const [cfg, harness, mcpRes, skillsRes] = await Promise.all([
+        req('GET', '/api/config'),
+        req('GET', '/api/harness/state'),
+        req('GET', '/api/harness/mcp').catch(() => ({ servers: [] })),
+        req('GET', '/api/harness/skills').catch(() => ({ skills: [] })),
+      ]);
+
+      const nextSettings = P.bridge.daemonSettingsToUI(cfg, state.settings);
+      if (Array.isArray(mcpRes.servers)) nextSettings.mcp = P.bridge.daemonMCPToUI(mcpRes.servers);
+      if (Array.isArray(skillsRes.skills)) nextSettings.skills = P.bridge.daemonSkillsToUI(skillsRes.skills);
+      state.settings = nextSettings;
+
+      const prevByPath = new Map((state.projects || []).map((p) => [String(p.path || '').toLowerCase(), p]));
+      const hState = harness.state || {};
+      const workspaces = Array.isArray(hState.workspaces) ? hState.workspaces : [];
+      const activeWS = String(hState.active_workspace || '').toLowerCase();
+
+      state.projects = workspaces
+        .filter((w) => w && w.path && !P.bridge.isQuickWorkspace(w.path))
+        .map((w) => {
+          const prev = prevByPath.get(String(w.path).toLowerCase());
+          const isActiveWS = String(w.path).toLowerCase() === activeWS;
+          const files = isActiveWS && Array.isArray(harness.workspace_files)
+            ? P.bridge.workspaceFilesToTree(harness.workspace_files)
+            : (prev?.files || []);
+          return {
+            id: prev?.id || `p_${uid()}`,
+            name: w.name || w.path.split(/[\\/]/).pop() || 'Projekt',
+            path: w.path,
+            open: prev ? !!prev.open : isActiveWS,
+            files,
+          };
+        });
+
+      const projByPath = new Map(state.projects.map((p) => [String(p.path).toLowerCase(), p]));
+      const rawConvs = Array.isArray(hState.conversations) ? hState.conversations : [];
+      state.convs = rawConvs
+        .map((c) => P.bridge.daemonConvToUI(c, projByPath))
+        .sort((a, b) => b.updated - a.updated);
+
+      if (state.activeId && !state.convs.some((c) => c.id === state.activeId)) {
+        state.activeId = state.convs.length ? state.convs[0].id : null;
+      } else if (!state.activeId && state.convs.length && !state.draftProjectId) {
+        state.activeId = state.convs[0].id;
+      }
+
+      save();
+      P.layout.applyTheme();
+      P.layout.applyScale();
+      P.renderAll();
+      P.thread.scrollBottom();
+
+      const act = activeConv();
+      if (act) refreshContext(act);
+      const curProj = P.store.currentProject();
+      if (curProj && !curProj.files.length) loadProjectFiles(curProj);
+    } catch (_) {
+      /* keep current UI state if partial failure */
+    }
+  };
+
   const runCommand = (c, reply, cmd) => {
     const out = 'Daemon ni povezan, zato ukaz v predogledu ni bil zagnan.';
     reply.parts.push({ t: 'steps', items: [{ k: 'run', t: cmd, r: 'predogled', lines: [out] }] });
@@ -60,7 +214,7 @@
     c.terminal.push(`$ ${cmd}`, out, '');
   };
 
-  const runAgent = (c, text) => {
+  const runOfflineAgent = (c, text) => {
     const state = getState();
     const reply = { role: 'agent', time: clockNow(), pending: true, parts: [] };
     c.messages.push(reply);
@@ -88,33 +242,202 @@
     timers.set(c.id, id);
   };
 
-  const stopReply = () => {
+  const applyLiveSnapshot = (c, reply, snap, autoApproved) => {
+    const parts = [];
+    const thinking = String(snap.thinking || '').trim();
+    if (thinking) parts.push({ t: 'think', sec: Math.max(1, Math.round(Number(snap.elapsed_s || 1))), text: thinking });
+    const tcs = Array.isArray(snap.toolCalls) ? snap.toolCalls : (Array.isArray(snap.tool_calls) ? snap.tool_calls : []);
+    if (tcs.length) parts.push({ t: 'steps', items: tcs.map(P.bridge.toolCallToStep) });
+    if (snap.text) parts.push(...P.bridge.markdownToParts(snap.text));
+    reply.parts = parts;
+
+    if (Array.isArray(snap.diffs) && snap.diffs.length) {
+      c.changes = snap.diffs.map(P.bridge.fileDiffToChange);
+    }
+
+    const appr = snap.pending_command_approval;
+    if (appr) {
+      const cmd = String(appr.command || appr.cmd || '');
+      const cwd = String(appr.workspace || appr.cwd || '~');
+      const allow = getState().settings.allow || [];
+      const matched = allow.some((a) => cmd === a || cmd.startsWith(`${a} `));
+      if (matched && !autoApproved.has(appr.id || cmd)) {
+        autoApproved.add(appr.id || cmd);
+        req('POST', '/api/harness/command/approve', { approved: true, switch_to_autonomous: false }).catch(() => {});
+      } else if (!matched) {
+        reply.approval = { id: appr.id || '', cmd, cwd, state: 'pending' };
+      }
+    } else if (reply.approval && reply.approval.state === 'pending') {
+      reply.approval = null;
+    }
+
+    if (getState().activeId === c.id) {
+      P.thread.renderMain();
+      P.inspector.renderInspector();
+      P.thread.scrollBottom();
+    }
+  };
+
+  const runAgent = async (c, text, rawAttachments = []) => {
+    if (!daemonOnline) {
+      runOfflineAgent(c, text);
+      return;
+    }
+    const state = getState();
+    const s = state.settings;
+    const p = project(c.projectId);
+    const reply = { role: 'agent', time: clockNow(), pending: true, parts: [] };
+    c.messages.push(reply);
+    c.updated = Date.now();
+    save();
+
+    const pollerKey = c.id;
+    const autoApproved = new Set();
+    let polling = false;
+    const pollId = setInterval(async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        const snap = await req('GET', '/api/harness/live');
+        if (snap && snap.running && reply.pending) {
+          applyLiveSnapshot(c, reply, snap, autoApproved);
+        }
+      } catch (_) { /* ignore transient poll failure */ }
+      polling = false;
+    }, 350);
+    livePollers.set(pollerKey, pollId);
+
+    try {
+      const { images, attachments } = await P.bridge.encodeAttachments(rawAttachments);
+      const res = await req('POST', '/api/harness/chat', {
+        conversation_id: c.serverId || '',
+        prompt: text,
+        workspace: p ? p.path : '__quick__',
+        provider: P.bridge.toDaemonProvider(s.provider),
+        model: s.providers[s.provider]?.model || '',
+        agent_mode: s.confirmCommands ? 'Supervised' : 'Autonomous',
+        images,
+        attachments,
+      });
+
+      stopPoller(pollerKey);
+      reply.pending = false;
+      reply.approval = null;
+
+      if (res.conversation && res.conversation.id) {
+        const wasActive = state.activeId === c.id;
+        c.serverId = res.conversation.id;
+        if (!String(c.id).startsWith('conv_')) {
+          c.id = res.conversation.id;
+          if (wasActive) state.activeId = c.id;
+        }
+        if (res.conversation.title) c.title = res.conversation.title;
+      }
+
+      const turn = res.turn || {};
+      const mapped = P.bridge.daemonTurnToMessage({ ...turn, role: 'agent' });
+      reply.turnId = mapped.turnId;
+      reply.time = mapped.time || clockNow();
+      reply.undo = mapped.undo;
+      reply.parts = mapped.parts.length ? mapped.parts : [{ t: 'p', text: 'Naloga je zaključena.' }];
+
+      if (Array.isArray(turn.diffs) && turn.diffs.length) {
+        c.changes = turn.diffs.map(P.bridge.fileDiffToChange);
+      }
+      const tcs = Array.isArray(turn.toolCalls) ? turn.toolCalls : [];
+      const termLines = P.bridge.toolCallsToTerminal(tcs);
+      if (termLines.length) c.terminal.push(...termLines);
+      if (p && Array.isArray(res.workspace_files)) {
+        p.files = P.bridge.workspaceFilesToTree(res.workspace_files);
+      }
+      finishReply(c);
+      refreshContext(c);
+    } catch (err) {
+      stopPoller(pollerKey);
+      reply.pending = false;
+      reply.approval = null;
+      reply.parts = [{ t: 'p', text: `Napaka pri izvedbi: ${err.message}` }];
+      finishReply(c);
+    }
+  };
+
+  const stopReply = async () => {
     const c = activeConv();
     if (!c) return;
     const reply = c.messages.find((m) => m.pending);
     if (!reply) return;
-    clearTimeout(timers.get(c.id));
-    timers.delete(c.id);
+    clearTimers(c.id);
+    if (daemonOnline) {
+      req('POST', '/api/harness/abort', {}).catch(() => {});
+    }
     reply.pending = false;
+    reply.approval = null;
     reply.parts = [{ t: 'stopped' }];
     save();
     P.renderAll();
   };
 
-  const clearTimers = (id) => {
-    if (id !== undefined) {
-      clearTimeout(timers.get(id));
-      timers.delete(id);
+  const resolveApproval = async (c, msg, kind) => {
+    if (!c || !msg || !msg.approval) return;
+    const cmd = msg.approval.cmd;
+    if (kind === 'always' && !getState().settings.allow.includes(cmd)) {
+      getState().settings.allow.push(cmd);
+      P.uiHelpers.toast(`Ukaz ${cmd} je dodan med dovoljene.`);
+    }
+    msg.approval.state = kind === 'deny' ? 'denied' : 'approved';
+    if (!daemonOnline) {
+      if (kind === 'deny') {
+        msg.parts.push({ t: 'steps', items: [{ k: 'run', t: cmd, r: 'zavrnjeno', denied: true }] });
+        msg.parts.push({ t: 'p', text: 'Ukaza nisem zagnala. Povej, kako naj nadaljujem.' });
+      } else {
+        runCommand(c, msg, cmd);
+      }
+      save();
+      P.renderAll();
       return;
     }
-    timers.forEach((t) => clearTimeout(t));
-    timers.clear();
+    save();
+    P.renderAll();
+    try {
+      await req('POST', '/api/harness/command/approve', { approved: kind !== 'deny', switch_to_autonomous: false });
+    } catch (err) {
+      P.uiHelpers.toast(`Napaka pri potrditvi: ${err.message}`);
+    }
   };
 
   const testConnection = async (sui, onUpdate) => {
     const s = getDraft();
     const id = s.provider;
     const meta = PROVIDERS[id];
+    const p = s.providers[id] || {};
+    if (!meta.local && !(p.key || '').trim()) {
+      sui.test = { state: 'err', msg: 'Najprej vpiši API ključ.' };
+      onUpdate();
+      return;
+    }
+    if (daemonOnline) {
+      sui.test = { state: 'testing', msg: `Preverjam ${meta.label} …` };
+      onUpdate();
+      try {
+        const res = await req('POST', '/api/panj/provider-models', {
+          provider: id,
+          base_url: p.url || '',
+          api_key: p.key || '',
+        });
+        const count = Array.isArray(res.models) ? res.models.length : 0;
+        if (getDraft()) {
+          if (!meta.local && count && Array.isArray(getDraft().providers[id].models)) {
+            getDraft().providers[id].models = res.models;
+          }
+          sui.test = { state: 'ok', msg: `Strežnik ${meta.label} se odziva (${count} modelov).` };
+        }
+      } catch (err) {
+        if (getDraft()) sui.test = { state: 'err', msg: `Povezava ni uspela: ${err.message}` };
+      }
+      if (getDraft()) onUpdate();
+      return;
+    }
+
     if (!meta.local) {
       sui.test = providerReady(s, id)
         ? { state: 'info', msg: 'Ponudniki v oblaku se preizkusijo prek daemona, ki še ni povezan.' }
@@ -122,7 +445,7 @@
       onUpdate();
       return;
     }
-    const base = (s.providers[id].url || '').replace(/\/+$/, '');
+    const base = (p.url || '').replace(/\/+$/, '');
     sui.test = { state: 'testing', msg: `Preverjam ${base} …` };
     onUpdate();
     try {
@@ -146,43 +469,163 @@
     sui.modelsErr = null;
     onUpdate();
     try {
-      const ctrl = new AbortController();
-      const to = setTimeout(() => ctrl.abort(), 5000);
       let models = [];
-      if (id === 'openai') {
-        const base = (p.url || 'https://api.openai.com/v1').replace(/\/+$/, '');
-        const r = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${key}` }, signal: ctrl.signal });
-        if (!r.ok) throw new Error();
-        const d = await r.json();
-        models = (d.data || []).map((m) => m.id).filter(Boolean).sort();
-      } else if (id === 'gemini') {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, { signal: ctrl.signal });
-        if (!r.ok) throw new Error();
-        const d = await r.json();
-        models = (d.models || []).map((m) => (m.name || '').replace(/^models\//, '')).filter(Boolean).sort();
-      } else if (id === 'anthropic') {
-        const r = await fetch('https://api.anthropic.com/v1/models', {
-          headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-          signal: ctrl.signal,
+      if (daemonOnline) {
+        const res = await req('POST', '/api/panj/provider-models', {
+          provider: id,
+          base_url: p.url || '',
+          api_key: key,
         });
-        if (!r.ok) throw new Error();
-        const d = await r.json();
-        models = (d.data || []).map((m) => m.id).filter(Boolean);
+        models = Array.isArray(res.models) ? res.models : [];
+      } else {
+        const ctrl = new AbortController();
+        const to = setTimeout(() => ctrl.abort(), 5000);
+        if (id === 'openai') {
+          const base = (p.url || 'https://api.openai.com/v1').replace(/\/+$/, '');
+          const r = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${key}` }, signal: ctrl.signal });
+          if (!r.ok) throw new Error();
+          const d = await r.json();
+          models = (d.data || []).map((m) => m.id).filter(Boolean).sort();
+        } else if (id === 'gemini') {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, { signal: ctrl.signal });
+          if (!r.ok) throw new Error();
+          const d = await r.json();
+          models = (d.models || []).map((m) => (m.name || '').replace(/^models\//, '')).filter(Boolean).sort();
+        } else if (id === 'anthropic') {
+          const r = await fetch('https://api.anthropic.com/v1/models', {
+            headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+            signal: ctrl.signal,
+          });
+          if (!r.ok) throw new Error();
+          const d = await r.json();
+          models = (d.data || []).map((m) => m.id).filter(Boolean);
+        }
+        clearTimeout(to);
       }
-      clearTimeout(to);
       const cur = getDraft();
       if (cur && cur.providers[id]) {
         cur.providers[id].models = models;
         if (!cur.providers[id].model && models.length) cur.providers[id].model = models[0];
         if (!models.length) sui.modelsErr = 'API ni vrnil nobenega modela.';
       }
-    } catch (_) {
-      sui.modelsErr = 'Modelov ni bilo mogoče naložiti (preveri API ključ ali poveži daemon).';
+    } catch (err) {
+      sui.modelsErr = err?.message || 'Modelov ni bilo mogoče naložiti (preveri API ključ).';
     } finally {
       sui.fetchingModels = false;
       onUpdate();
     }
   };
 
-  P.api = { runAgent, stopReply, runCommand, playDone, clearTimers, testConnection, fetchModels };
+  const syncMode = async (confirmCommands) => {
+    if (!daemonOnline) return;
+    await req('POST', '/api/harness/mode', { agent_mode: confirmCommands ? 'Supervised' : 'Autonomous' }).catch(() => {});
+  };
+
+  const syncProvider = async (s) => {
+    if (!daemonOnline || !s) return;
+    const prov = P.bridge.toDaemonProvider(s.provider);
+    const model = s.providers[s.provider]?.model || '';
+    await req('PUT', '/api/config', { provider: prov, model }).catch(() => {});
+  };
+
+  const saveSettings = async (next, prev) => {
+    if (!daemonOnline) return;
+    await req('PUT', '/api/config', P.bridge.uiSettingsToDaemon(next));
+
+    const prevMcp = new Map((prev?.mcp || []).map((m) => [m.name, m]));
+    const nextMcpNames = new Set((next.mcp || []).map((m) => m.name));
+    for (const [name] of prevMcp) {
+      if (name && !nextMcpNames.has(name)) {
+        await req('DELETE', `/api/harness/mcp/${encodeURIComponent(name)}`).catch(() => {});
+      }
+    }
+    for (const m of (next.mcp || [])) {
+      const env = {};
+      String(m.env || '').split(/\r?\n/).forEach((line) => {
+        const idx = line.indexOf('=');
+        if (idx > 0) env[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+      });
+      await req('POST', '/api/harness/mcp', {
+        name: m.name,
+        command: m.cmd,
+        args: String(m.args || '').trim() ? String(m.args).trim().split(/\s+/) : [],
+        env,
+        enabled: !!m.enabled,
+      }).catch(() => {});
+    }
+
+    const prevSkillNames = new Set((prev?.skills || []).map((s) => s.name));
+    const nextSkillNames = new Set((next.skills || []).map((s) => s.name));
+    for (const name of prevSkillNames) {
+      if (name && !nextSkillNames.has(name)) {
+        await req('DELETE', `/api/harness/skills/${encodeURIComponent(name)}`).catch(() => {});
+      }
+    }
+    for (const sk of (next.skills || [])) {
+      await req('POST', '/api/harness/skills', {
+        name: sk.name,
+        description: sk.desc || '',
+        instructions: sk.body || '',
+        scope: sk.scope || 'global',
+      }).catch(() => {});
+    }
+  };
+
+  const browseFolder = async () => {
+    if (!daemonOnline) return null;
+    try {
+      const res = await req('POST', '/api/harness/workspaces/browse', {});
+      return res.status === 'ok' && res.path ? res.path : null;
+    } catch (_) {
+      return null;
+    }
+  };
+
+  const addProject = async (path, name) => {
+    if (!daemonOnline) return null;
+    return req('POST', '/api/harness/workspaces', { path, name });
+  };
+
+  const renameProject = async (p, name) => {
+    if (!daemonOnline || !p?.path) return;
+    await req('POST', '/api/harness/workspaces/rename', { path: p.path, name }).catch(() => {});
+  };
+
+  const removeProject = async (p) => {
+    if (!daemonOnline || !p?.path) return;
+    await req('POST', '/api/harness/workspaces/remove', { path: p.path }).catch(() => {});
+  };
+
+  const renameConv = async (c, title) => {
+    if (!daemonOnline || !c?.serverId) return;
+    await req('PATCH', `/api/harness/conversations/${encodeURIComponent(c.serverId)}`, { title }).catch(() => {});
+  };
+
+  const deleteConv = async (c) => {
+    if (!daemonOnline || !c?.serverId) return;
+    await req('DELETE', `/api/harness/conversations/${encodeURIComponent(c.serverId)}`).catch(() => {});
+  };
+
+  const compactConv = async (c) => {
+    if (!daemonOnline || !c?.serverId) return null;
+    return req('POST', '/api/harness/compact', { conv_id: c.serverId });
+  };
+
+  const undoTurn = async (c) => {
+    if (!daemonOnline || !c?.serverId) return null;
+    return req('POST', '/api/harness/undo', { conv_id: c.serverId });
+  };
+
+  const checkUpdates = async () => {
+    if (!daemonOnline) return null;
+    return req('POST', '/api/harness/updates/check', {});
+  };
+
+  P.api = {
+    isOnline, bootstrap, runAgent, stopReply, runCommand, resolveApproval,
+    playDone, clearTimers, testConnection, fetchModels,
+    saveSettings, syncMode, syncProvider,
+    browseFolder, addProject, renameProject, removeProject, loadProjectFiles, readProjectFile,
+    renameConv, deleteConv, compactConv, undoTurn, refreshContext, checkUpdates,
+  };
 })();

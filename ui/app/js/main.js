@@ -76,7 +76,19 @@
       // Dialog
       case 'close-dialog': P.dialogs.closeDialog(); return true;
       case 'dialog-submit': P.dialogs.submitDialog(); return true;
-      case 'np-browse': dom.folderInput.click(); return true;
+      case 'np-browse':
+        if (P.api.isOnline()) {
+          P.api.browseFolder().then((chosen) => {
+            if (!chosen) return;
+            const pathEl = $('#np-path');
+            const nameEl = $('#np-name');
+            if (pathEl) pathEl.value = chosen;
+            if (nameEl && !nameEl.value.trim()) nameEl.value = chosen.split(/[\\/]/).filter(Boolean).pop() || '';
+          });
+        } else {
+          dom.folderInput.click();
+        }
+        return true;
       case 'copy-path': {
         const p = currentProject();
         const path = el.dataset.path;
@@ -132,25 +144,13 @@
         if (!c) return true;
         const m = c.messages[+el.dataset.idx];
         if (!m || !m.approval) return true;
-        const cmd = m.approval.cmd;
-        if (act === 'approval-deny') {
-          m.approval.state = 'denied';
-          m.parts.push({ t: 'steps', items: [{ k: 'run', t: cmd, r: 'zavrnjeno', denied: true }] });
-          m.parts.push({ t: 'p', text: 'Ukaza nisem zagnala. Povej, kako naj nadaljujem.' });
-        } else {
-          if (act === 'approval-always' && !state.settings.allow.includes(cmd)) {
-            state.settings.allow.push(cmd);
-            toast(`Ukaz ${cmd} je dodan med dovoljene.`);
-          }
-          m.approval.state = 'approved';
-          P.api.runCommand(c, m, cmd);
-        }
-        save();
-        renderAll();
+        const kind = act === 'approval-deny' ? 'deny' : (act === 'approval-always' ? 'always' : 'once');
+        P.api.resolveApproval(c, m, kind);
         return true;
       }
       case 'reject-all':
         if (c) {
+          if (P.api.isOnline() && c.serverId) P.api.undoTurn(c).catch(() => {});
           const paths = c.changes.filter((ch) => ch.state === 'pending').map((ch) => ch.path);
           c.changes = c.changes.filter((ch) => ch.state !== 'pending');
           save(); P.thread.renderMain(); P.inspector.renderInspector();
@@ -228,6 +228,7 @@
         closePops();
         P.composer.renderPicker();
         P.thread.updateContextRing();
+        P.api.syncProvider(state.settings);
         toast(`Model: ${modelName(state.settings, id)}`);
         return true;
       }
@@ -362,6 +363,7 @@
       state.settings.confirmCommands = el.dataset.exec === 'confirm';
       save();
       P.composer.renderExecSeg();
+      P.api.syncMode(state.settings.confirmCommands);
       toast(state.settings.confirmCommands ? 'Cvetka bo pred ukazi vprašala za dovoljenje.' : 'Cvetka bo ukaze izvajala samodejno.');
       return;
     }
@@ -420,4 +422,5 @@
   P.layout.applyLayout();
   renderAll();
   P.thread.scrollBottom();
+  P.api.bootstrap();
 })();

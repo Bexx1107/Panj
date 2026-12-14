@@ -117,11 +117,15 @@
     c.unread = false;
     if (c.projectId) {
       const p = project(c.projectId);
-      if (p) p.open = true;
+      if (p) {
+        p.open = true;
+        if (P.api.isOnline() && !p.files.length) P.api.loadProjectFiles(p);
+      }
     }
     save();
     P.renderAll();
     P.thread.scrollBottom();
+    if (P.api.isOnline()) P.api.refreshContext(c);
   };
 
   const deleteConv = (id) => {
@@ -134,6 +138,7 @@
       ok: 'Izbriši',
     }, () => {
       P.api.clearTimers(id);
+      P.api.deleteConv(c);
       state.convs = state.convs.filter((x) => x.id !== id);
       if (state.activeId === id) {
         state.activeId = null;
@@ -158,6 +163,7 @@
       ok: 'Odstrani',
     }, () => {
       const active = activeConv();
+      P.api.removeProject(p);
       state.convs.filter((c) => c.projectId === id).forEach((c) => P.api.clearTimers(c.id));
       state.convs = state.convs.filter((c) => c.projectId !== id);
       state.projects = state.projects.filter((x) => x.id !== id);
@@ -179,10 +185,16 @@
     if (!cancel && value) {
       if (type === 'project') {
         const p = project(id);
-        if (p) p.name = value;
+        if (p) {
+          p.name = value;
+          P.api.renameProject(p, value);
+        }
       } else {
         const c = convById(id);
-        if (c) c.title = value;
+        if (c) {
+          c.title = value;
+          P.api.renameConv(c, value);
+        }
       }
       save();
       P.renderAll();

@@ -76,6 +76,7 @@ type Settings struct {
 	OllamaAPIBaseURL   string `yaml:"ollama_api_base_url" json:"ollama_api_base_url"`
 	LlamaCppBaseURL    string `yaml:"llamacpp_base_url" json:"llamacpp_base_url"`
 	LMStudioBaseURL    string `yaml:"lmstudio_base_url" json:"lmstudio_base_url"`
+	OpenAIBaseURL      string `yaml:"openai_base_url" json:"openai_base_url"`
 	KimiBaseURL        string `yaml:"kimi_base_url" json:"kimi_base_url"`
 	QwenBaseURL string `yaml:"qwen_base_url" json:"qwen_base_url"`
 
@@ -161,6 +162,7 @@ func NewDefaultSettings() *Settings {
 		OllamaAPIBaseURL:       "https://ollama.com",
 		LlamaCppBaseURL:        "http://127.0.0.1:8080",
 		LMStudioBaseURL:        "http://127.0.0.1:1234",
+		OpenAIBaseURL:          "https://api.openai.com/v1",
 		KimiBaseURL:            "https://api.moonshot.ai/v1",
 		QwenBaseURL:            "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
 		Workspace:              ".",
@@ -528,6 +530,7 @@ func SerializeSettingsDict(s *Settings) map[string]any {
 		"ollama_api_base_url": s.OllamaAPIBaseURL,
 		"lmstudio_base_url":   s.LMStudioBaseURL,
 		"llamacpp_base_url":   s.LlamaCppBaseURL,
+		"openai_base_url":     s.OpenAIBaseURL,
 		"kimi_base_url":       s.KimiBaseURL,
 		"qwen_base_url":       s.QwenBaseURL,
 
@@ -699,6 +702,7 @@ func ApplySettingsUpdate(s *Settings, body map[string]any) error {
 		"ollama_api_base_url": &s.OllamaAPIBaseURL,
 		"lmstudio_base_url":   &s.LMStudioBaseURL,
 		"llamacpp_base_url":   &s.LlamaCppBaseURL,
+		"openai_base_url":     &s.OpenAIBaseURL,
 		"kimi_base_url":       &s.KimiBaseURL,
 		"qwen_base_url":       &s.QwenBaseURL,
 	}
