@@ -73,7 +73,7 @@ func (hm *HarnessManager) finalizeAgentTurn(p turnFinalizeParams) map[string]any
 		finalAssistantText = p.lastCommentary
 	}
 	if p.loopErr != nil && finalAssistantText == "" {
-		finalAssistantText = fmt.Sprintf("[ERROR] **Execution Error (`%s`)**: %v\n\nPlease verify your model selection and API key / Ollama URL in **Settings**.", p.model, p.loopErr)
+		finalAssistantText = fmt.Sprintf("[ERROR] **Napaka pri izvedbi (`%s`)**: %v\n\nPreveri izbrani model in naslov strežnika / API ključ v **Nastavitvah**.", p.model, p.loopErr)
 	}
 
 	hm.liveMu.RLock()

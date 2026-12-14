@@ -179,14 +179,29 @@ func processImages(wsPath string, images []map[string]any) (string, []llm.ImageA
 		if mimeType == "" || mimeType == "<nil>" {
 			mimeType = "image/png"
 		}
-		rawData := fmt.Sprint(img["data"])
-		if rawData == "<nil>" {
-			rawData = ""
+		rawData := ""
+		for _, key := range []string{"data", "data_url", "data_base64"} {
+			if s, ok := img[key].(string); ok && strings.TrimSpace(s) != "" {
+				rawData = strings.TrimSpace(s)
+				break
+			}
 		}
 
 		cleanData := rawData
-		if idx := strings.Index(cleanData, ","); idx != -1 && strings.HasPrefix(cleanData, "data:") {
-			cleanData = cleanData[idx+1:]
+		if strings.HasPrefix(cleanData, "data:") {
+			if idx := strings.Index(cleanData, ","); idx != -1 {
+				header := strings.TrimPrefix(cleanData[:idx], "data:")
+				if semi := strings.Index(header, ";"); semi != -1 {
+					header = header[:semi]
+				}
+				if header = strings.TrimSpace(header); header != "" {
+					mimeType = header
+				}
+				cleanData = strings.TrimSpace(cleanData[idx+1:])
+			}
+		}
+		if cleanData == "" {
+			continue
 		}
 
 		savedRelPath := ""

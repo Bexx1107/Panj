@@ -248,7 +248,26 @@
   const daemonTurnToMessage = (turn) => {
     if (!turn) return null;
     if (turn.role === 'user') {
-      return { role: 'user', text: String(turn.text || turn.content || '') };
+      const attach = [];
+      (Array.isArray(turn.images) ? turn.images : []).forEach((img) => {
+        if (!img) return;
+        attach.push({
+          name: String(img.name || 'slika.png'),
+          size: img.size ? fmtSize(Number(img.size)) : '',
+          image: true,
+          url: String(img.data_url || ''),
+        });
+      });
+      (Array.isArray(turn.attachments) ? turn.attachments : []).forEach((att) => {
+        if (!att) return;
+        attach.push({
+          name: String(att.name || 'datoteka'),
+          size: att.size ? fmtSize(Number(att.size)) : '',
+          image: false,
+          url: null,
+        });
+      });
+      return { role: 'user', text: String(turn.text || turn.content || ''), attach };
     }
     const parts = [];
     let thinking = String(turn.thinking || '').trim();
@@ -383,15 +402,54 @@
     enabled: true,
   }));
 
+  const SUPPORTED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/gif']);
+
+  const transcodeImageToJpeg = (dataUrl, maxDim = 1600) => new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (!w || !h) { resolve(null); return; }
+        if (Math.max(w, h) > maxDim) {
+          const k = maxDim / Math.max(w, h);
+          w = Math.max(1, Math.round(w * k));
+          h = Math.max(1, Math.round(h * k));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.92));
+      } catch (_) {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+
   const readFilePayload = (item) => new Promise((resolve) => {
     const f = item?.file;
     if (!f) { resolve(null); return; }
     const reader = new FileReader();
     reader.onerror = () => resolve(null);
-    reader.onload = () => {
+    reader.onload = async () => {
       const dataUrl = String(reader.result || '');
       if (item.image) {
-        resolve({ kind: 'image', name: item.name, mime_type: f.type || 'image/png', data_url: dataUrl });
+        let mime = String(f.type || '').toLowerCase();
+        let finalUrl = dataUrl;
+        if (!SUPPORTED_IMAGE_MIMES.has(mime)) {
+          const jpgUrl = await transcodeImageToJpeg(dataUrl);
+          if (jpgUrl) {
+            finalUrl = jpgUrl;
+            mime = 'image/jpeg';
+          } else if (!mime) {
+            mime = 'image/png';
+          }
+        }
+        resolve({ kind: 'image', name: item.name, mime_type: mime, data_url: finalUrl });
       } else {
         resolve({ kind: 'file', name: item.name, size: fmtSize(f.size), data_base64: dataUrl });
       }
@@ -405,7 +463,7 @@
     const attachments = [];
     res.forEach((it) => {
       if (!it) return;
-      if (it.kind === 'image') images.push({ name: it.name, mime_type: it.mime_type, data_url: it.data_url });
+      if (it.kind === 'image') images.push({ name: it.name, mime_type: it.mime_type, data: it.data_url, data_url: it.data_url });
       else attachments.push({ name: it.name, data_base64: it.data_base64 });
     });
     return { images, attachments };
