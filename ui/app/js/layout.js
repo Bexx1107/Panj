@@ -11,6 +11,7 @@
 
   const applyTheme = () => {
     const dark = live().theme === 'dark';
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     dom.app.classList.toggle('pane--dark', dark);
     dom.app.classList.toggle('pane--light', !dark);
     const themeIco = $('#theme-ico');

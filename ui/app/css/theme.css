@@ -16,6 +16,12 @@ body {
   height: 100%;
   overflow: hidden;
   font-family: var(--font-ui);
+  background: #eceae4;
+}
+
+html[data-theme='dark'],
+html[data-theme='dark'] body {
+  background: #121318;
 }
 
 textarea {
