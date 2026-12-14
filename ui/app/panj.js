@@ -143,9 +143,9 @@
     llamacpp: { label: 'llama.cpp', sub: 'Lokalno · GGUF', local: true, health: '/health', fields: ['url', 'model', 'mmproj', 'ctx'] },
     ollama: { label: 'Ollama', sub: 'Lokalno ali v oblaku', local: true, health: '/api/tags', fields: ['url', 'model', 'ctx'] },
     lmstudio: { label: 'LM Studio', sub: 'Lokalno', local: true, health: '/models', fields: ['url', 'model', 'ctx'] },
-    openai: { label: 'OpenAI-združljivo', sub: 'OpenAI, Groq, Mistral …', local: false, fields: ['url', 'key', 'model', 'ctx'] },
-    anthropic: { label: 'Anthropic', sub: 'Lastni API ključ', local: false, fields: ['key', 'model', 'ctx'] },
-    gemini: { label: 'Google Gemini', sub: 'Lastni API ključ', local: false, fields: ['key', 'model', 'ctx'] },
+    openai: { label: 'OpenAI-združljivo', sub: 'OpenAI, Groq, Mistral …', local: false, keyPlaceholder: 'sk-…', fields: ['url', 'key', 'model', 'ctx'] },
+    anthropic: { label: 'Anthropic', sub: 'Lastni API ključ', local: false, keyPlaceholder: 'sk-ant-…', fields: ['key', 'model', 'ctx'] },
+    gemini: { label: 'Google Gemini', sub: 'Lastni API ključ', local: false, keyPlaceholder: 'AIza…', fields: ['key', 'model', 'ctx'] },
   };
 
   const FIELDS = {
@@ -162,7 +162,9 @@
     if (PROVIDERS[id].local && isCvetka(p.model)) return 'Cvetka R1 27B';
     return p.model || PROVIDERS[id].label;
   };
-  const providerReady = (s, id) => PROVIDERS[id].local || !!(s.providers[id].key || '').trim();
+  const providerReady = (s, id) => (PROVIDERS[id].local
+    ? true
+    : Boolean((s.providers[id].key || '').trim() && (s.providers[id].model || '').trim()));
 
   /* ======================================================================
      State + persistence
@@ -181,6 +183,12 @@
       const s = JSON.parse(raw);
       if (!s || s.v !== 2 || !Array.isArray(s.projects) || !Array.isArray(s.convs)) return DATA.seed();
       s.settings = { ...DATA.defaultSettings(), ...(s.settings || {}) };
+      ['openai', 'anthropic', 'gemini'].forEach((id) => {
+        const p = s.settings.providers[id];
+        if (!p) return;
+        p.models = Array.isArray(p.models) ? p.models : [];
+        if (!p.key && ['gpt-4.1', 'claude-sonnet-4', 'gemini-2.5-pro'].includes(p.model)) p.model = '';
+      });
       s.ui = { ...DATA.seed().ui, ...(s.ui || {}) };
       // A reply that was still running when the window closed is stopped now.
       s.convs.forEach((c) => c.messages.forEach((m) => {
@@ -1065,12 +1073,14 @@
     const ids = Object.keys(PROVIDERS);
     const opt = (id) => {
       const ready = providerReady(s, id);
-      const name = modelName(s, id);
+      const hasKey = PROVIDERS[id].local || !!(s.providers[id].key || '').trim();
+      const name = ready ? modelName(s, id) : PROVIDERS[id].label;
       const cv = PROVIDERS[id].local && isCvetka(s.providers[id].model);
+      const sub = ready ? PROVIDERS[id].label : (hasKey ? `${PROVIDERS[id].label} · izberi model` : `${PROVIDERS[id].label} · dodaj API ključ`);
       return `
         <button type="button" class="g-dropdown-opt" role="option" aria-selected="${s.provider === id}" ${ready ? '' : 'aria-disabled="true"'} data-act="pick-provider" data-provider="${id}">
           <span class="hex hex--sm ${cv ? 'mc-coral' : 'mc-sky'}">${esc(name.charAt(0).toUpperCase())}</span>
-          <span class="pick-opt-text">${esc(name)}<small>${esc(PROVIDERS[id].label)}${ready ? '' : ' · dodaj API ključ'}</small></span>
+          <span class="pick-opt-text">${esc(name)}<small>${esc(sub)}</small></span>
           ${ico('check', 'g-dropdown-check')}
         </button>`;
     };
@@ -1347,7 +1357,7 @@
      ====================================================================== */
 
   let settingsSection = 'models';
-  const sui = { test: null, update: null, showKey: false };
+  const sui = { test: null, update: null, showKey: false, fetchingModels: false, modelsErr: null };
 
   const switchHtml = (bind, value, label) =>
     `<button type="button" class="g-switch" role="switch" aria-checked="${!!value}" data-bind="${bind}" aria-label="${esc(label)}"><span class="g-switch-knob"></span></button>`;
@@ -1377,9 +1387,36 @@
         const val = getPath(s, bind) ?? '';
         if (fm.secret) {
           return `<div class="field"><span class="field-label">${fm.label}</span>
-            <div class="input-wrap"><input class="g-input mono" type="${sui.showKey ? 'text' : 'password'}" name="${bind}" data-bind="${bind}" value="${esc(val)}" placeholder="sk-…" autocomplete="off" />
+            <div class="input-wrap"><input class="g-input mono" type="${sui.showKey ? 'text' : 'password'}" name="${bind}" data-bind="${bind}" value="${esc(val)}" placeholder="${esc(meta.keyPlaceholder || 'API ključ')}" autocomplete="off" />
             <button type="button" class="g-btn g-btn--matte g-icon-btn" data-act="toggle-key" title="${sui.showKey ? 'Skrij' : 'Pokaži'}" aria-label="Pokaži ključ">${ico('eye')}</button></div>
             <span class="field-hint">${fm.hint}</span></div>`;
+        }
+        if (f === 'model' && !meta.local) {
+          const p = s.providers[id];
+          const hasKey = !!(p.key || '').trim();
+          const models = Array.isArray(p.models) ? p.models : [];
+          let trigHtml;
+          if (!hasKey) trigHtml = '<span class="g-dropdown-placeholder">Najprej vpiši API ključ</span>';
+          else if (sui.fetchingModels) trigHtml = '<span class="g-dropdown-placeholder">Nalagam modele …</span>';
+          else if (val) trigHtml = `<span class="mono">${esc(val)}</span>`;
+          else trigHtml = '<span class="g-dropdown-placeholder">Izberi model …</span>';
+          const menuHtml = models.length
+            ? models.map((m) => `<button type="button" class="g-dropdown-opt mono" aria-selected="${m === val}" data-act="dd-pick" data-value="${esc(m)}"><span>${esc(m)}</span>${ico('check', 'g-dropdown-check')}</button>`).join('')
+            : `<div class="g-dropdown-empty">${esc(sui.modelsErr || 'Klikni gumb za osvežitev, da se naložijo modeli z API-ja.')}</div>`;
+          const hintHtml = !hasKey
+            ? '<span class="field-hint" id="cloud-model-hint">Modeli se naložijo z API-ja, ko vpišeš API ključ.</span>'
+            : sui.modelsErr
+              ? `<span class="field-error" id="cloud-model-hint">${esc(sui.modelsErr)}</span>`
+              : '<span class="field-hint" id="cloud-model-hint">Izberi model s seznama, pridobljenega iz API-ja.</span>';
+          return `<div class="field"><span class="field-label">${fm.label}</span>
+            <div class="input-wrap">
+              <div class="g-dropdown" data-open="false" data-dd="${bind}">
+                <button type="button" class="g-dropdown-trigger" id="cloud-model-trigger" data-act="dd-toggle" ${!hasKey ? 'disabled' : ''}>${trigHtml}${ico('chev', 'g-dropdown-chev')}</button>
+                <div class="g-dropdown-menu">${menuHtml}</div>
+              </div>
+              <button type="button" class="g-btn g-btn--matte g-icon-btn" data-act="fetch-models" title="Naloži razpoložljive modele" aria-label="Naloži razpoložljive modele" ${!hasKey || sui.fetchingModels ? 'disabled' : ''}>${ico('refresh')}</button>
+            </div>
+            ${hintHtml}</div>`;
         }
         return `<label class="field"><span class="field-label">${fm.label}</span>
           <input class="g-input${fm.mono ? ' mono' : ''}" ${fm.number ? 'type="number" data-type="number"' : ''} name="${bind}" data-bind="${bind}" value="${esc(val)}" />
@@ -1532,6 +1569,8 @@
     sui.test = null;
     sui.update = null;
     sui.showKey = false;
+    sui.fetchingModels = false;
+    sui.modelsErr = null;
     $('#settings-body').dataset.section = '';
     renderSettings();
     openOverlay(settingsEl);
@@ -1589,6 +1628,51 @@
       sui.test = { state: 'err', msg: `Strežnik na ${base} se ne odziva. Ali je ${meta.label} zagnan?` };
     }
     if (settingsDraft) renderSettings();
+  };
+
+  const fetchModels = async (id) => {
+    const p = settingsDraft && settingsDraft.providers[id];
+    const key = p ? (p.key || '').trim() : '';
+    if (!key) return;
+    sui.fetchingModels = true;
+    sui.modelsErr = null;
+    renderSettings();
+    try {
+      const ctrl = new AbortController();
+      const to = setTimeout(() => ctrl.abort(), 5000);
+      let models = [];
+      if (id === 'openai') {
+        const base = (p.url || 'https://api.openai.com/v1').replace(/\/+$/, '');
+        const r = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${key}` }, signal: ctrl.signal });
+        if (!r.ok) throw new Error();
+        const d = await r.json();
+        models = (d.data || []).map((m) => m.id).filter(Boolean).sort();
+      } else if (id === 'gemini') {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, { signal: ctrl.signal });
+        if (!r.ok) throw new Error();
+        const d = await r.json();
+        models = (d.models || []).map((m) => (m.name || '').replace(/^models\//, '')).filter(Boolean).sort();
+      } else if (id === 'anthropic') {
+        const r = await fetch('https://api.anthropic.com/v1/models', {
+          headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+          signal: ctrl.signal,
+        });
+        if (!r.ok) throw new Error();
+        const d = await r.json();
+        models = (d.data || []).map((m) => m.id).filter(Boolean);
+      }
+      clearTimeout(to);
+      if (settingsDraft && settingsDraft.providers[id]) {
+        settingsDraft.providers[id].models = models;
+        if (!settingsDraft.providers[id].model && models.length) settingsDraft.providers[id].model = models[0];
+        if (!models.length) sui.modelsErr = 'API ni vrnil nobenega modela.';
+      }
+    } catch (_) {
+      sui.modelsErr = 'Modelov ni bilo mogoče naložiti (preveri API ključ ali poveži daemon).';
+    } finally {
+      sui.fetchingModels = false;
+      if (settingsDraft && settingsSection === 'models') renderSettings();
+    }
   };
 
   const openMcpEditor = (id) => {
@@ -1940,8 +2024,16 @@
       case 'pal-run': runPalette(+el.dataset.i); return true;
 
       // Settings internals
-      case 'set-provider': settingsDraft.provider = el.dataset.provider; sui.test = null; sui.showKey = false; renderSettings(); return true;
+      case 'set-provider':
+        settingsDraft.provider = el.dataset.provider;
+        sui.test = null;
+        sui.showKey = false;
+        sui.fetchingModels = false;
+        sui.modelsErr = null;
+        renderSettings();
+        return true;
       case 'toggle-key': sui.showKey = !sui.showKey; renderSettings(); return true;
+      case 'fetch-models': fetchModels(settingsDraft.provider); return true;
       case 'test-conn': testConnection(); return true;
       case 'set-theme': settingsDraft.theme = el.dataset.value; applyTheme(); renderSettings(); return true;
       case 'set-scale': settingsDraft.scale = +el.dataset.value; applyScale(); renderSettings(); return true;
@@ -2070,6 +2162,30 @@
     if (el.dataset.type === 'number') v = v === '' ? 0 : Number(v);
     setPath(settingsDraft, el.dataset.bind, v);
     if (el.dataset.bind.endsWith('.url')) sui.test = null;
+    if (el.dataset.bind.endsWith('.key')) {
+      const hasKey = !!String(v).trim();
+      const id = settingsDraft.provider;
+      const p = settingsDraft.providers[id];
+      const trig = $('#cloud-model-trigger');
+      const fetchBtn = $('[data-act="fetch-models"]', settingsEl);
+      const hint = $('#cloud-model-hint');
+      if (trig) {
+        trig.disabled = !hasKey;
+        const labelHtml = !hasKey
+          ? '<span class="g-dropdown-placeholder">Najprej vpiši API ključ</span>'
+          : p.model
+            ? `<span class="mono">${esc(p.model)}</span>`
+            : '<span class="g-dropdown-placeholder">Izberi model …</span>';
+        trig.innerHTML = `${labelHtml}${ico('chev', 'g-dropdown-chev')}`;
+      }
+      if (fetchBtn) fetchBtn.disabled = !hasKey || sui.fetchingModels;
+      if (hint) {
+        hint.className = hasKey && sui.modelsErr ? 'field-error' : 'field-hint';
+        hint.textContent = !hasKey
+          ? 'Modeli se naložijo z API-ja, ko vpišeš API ključ.'
+          : (sui.modelsErr || 'Izberi model s seznama, pridobljenega iz API-ja.');
+      }
+    }
     updateSettingsFoot();
   });
   $('#settings-body').addEventListener('keydown', (e) => {

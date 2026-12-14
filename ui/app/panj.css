@@ -1991,8 +1991,30 @@ button.tree-row:hover {
   gap: 6px;
 }
 
-.input-wrap .g-input {
+.input-wrap .g-input,
+.input-wrap .g-dropdown {
   flex: 1;
+  min-width: 0;
+}
+
+.g-dropdown-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.g-dropdown-placeholder {
+  color: var(--fg-muted);
+}
+
+.app .g-dropdown-menu {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.g-dropdown-empty {
+  padding: 10px 12px;
+  font-size: 0.76rem;
+  color: var(--fg-muted);
 }
 
 .banner-state {
