@@ -328,6 +328,7 @@ kbd {
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr);
   gap: 10px;
   padding: 12px 10px 10px;
@@ -353,10 +354,15 @@ kbd {
   overflow-x: hidden;
   min-height: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 1px;
   margin: 0 -6px;
   padding: 0 6px 12px;
+}
+
+.proj {
+  min-width: 0;
 }
 
 .side-head {
@@ -501,6 +507,7 @@ kbd {
 
 .conv-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
   margin: 1px 0 6px 16px;
   padding-left: 8px;
