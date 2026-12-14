@@ -10,9 +10,9 @@
   const defaultSettings = () => ({
     provider: 'llamacpp',
     providers: {
-      llamacpp: { url: 'http://127.0.0.1:8080', model: 'Cvetka-R1-27B-Q4_K_M.gguf', mmproj: 'mmproj-Cvetka-R1-27B-f16.gguf' },
-      ollama: { url: 'http://127.0.0.1:11434', model: 'cvetka-r1:27b' },
-      lmstudio: { url: 'http://127.0.0.1:1234/v1', model: 'cvetka-r1-27b' },
+      llamacpp: { url: 'http://127.0.0.1:8080', model: 'Cvetka-R1-27B-Q4_K_M.gguf', mmproj: 'mmproj-Cvetka-R1-27B-f16.gguf', models: [] },
+      ollama: { url: 'http://127.0.0.1:11434', key: '', model: 'cvetka-r1:27b', models: [] },
+      lmstudio: { url: 'http://127.0.0.1:1234/v1', model: 'cvetka-r1-27b', models: [] },
       openai: { url: 'https://api.openai.com/v1', key: '', model: '', models: [] },
       anthropic: { key: '', model: '', models: [] },
       gemini: { key: '', model: '', models: [] },

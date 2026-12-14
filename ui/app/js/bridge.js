@@ -350,6 +350,7 @@
     if (typeof d.openai_api_key === 'string') s.providers.openai.key = d.openai_api_key;
     if (typeof d.anthropic_api_key === 'string') s.providers.anthropic.key = d.anthropic_api_key;
     if (typeof d.google_api_key === 'string') s.providers.gemini.key = d.google_api_key;
+    if (typeof d.ollama_api_key === 'string') s.providers.ollama.key = d.ollama_api_key;
     if (typeof d.confirm_commands === 'boolean') s.confirmCommands = d.confirm_commands;
     if (typeof d.strict_workspace_sandbox === 'boolean') s.sandbox = d.strict_workspace_sandbox;
     if (typeof d.enable_compaction === 'boolean') s.compaction = d.enable_compaction;
@@ -368,6 +369,7 @@
       model: activeProv.model || '',
       llamacpp_base_url: s.providers.llamacpp.url || 'http://127.0.0.1:8080',
       ollama_base_url: s.providers.ollama.url || 'http://127.0.0.1:11434',
+      ollama_api_key: s.providers.ollama.key || '',
       lmstudio_base_url: s.providers.lmstudio.url || 'http://127.0.0.1:1234',
       openai_base_url: s.providers.openai.url || 'https://api.openai.com/v1',
       openai_api_key: s.providers.openai.key || '',

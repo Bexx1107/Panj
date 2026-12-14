@@ -21,10 +21,11 @@
       const s = JSON.parse(raw);
       if (!s || s.v !== 2 || !Array.isArray(s.projects) || !Array.isArray(s.convs)) return DATA.seed();
       s.settings = { ...DATA.defaultSettings(), ...(s.settings || {}) };
-      ['openai', 'anthropic', 'gemini'].forEach((id) => {
+      ['llamacpp', 'ollama', 'lmstudio', 'openai', 'anthropic', 'gemini'].forEach((id) => {
         const p = s.settings.providers[id];
         if (!p) return;
         p.models = Array.isArray(p.models) ? p.models : [];
+        if (id === 'ollama' && typeof p.key !== 'string') p.key = '';
         if (!p.key && ['gpt-4.1', 'claude-sonnet-4', 'gemini-2.5-pro'].includes(p.model)) p.model = '';
       });
       s.ui = { ...DATA.seed().ui, ...(s.ui || {}) };

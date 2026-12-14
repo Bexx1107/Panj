@@ -164,7 +164,10 @@ func streamOllama(ctx context.Context, opts ChatOptions, cb StreamCallbacks) (*C
 		}
 		// Only attach Bearer key for non-loopback remote Ollama hosts; local Ollama daemon authenticates :cloud models itself
 		if !isLoopbackOllamaURL(baseURL) {
-			apiKey = getAPIKey(opts, "ollama", "OLLAMA_API_KEY")
+			apiKey = getAPIKey(opts, "ollama-api", "OLLAMA_API_KEY")
+			if apiKey == "" {
+				apiKey = getAPIKey(opts, "ollama", "OLLAMA_API_KEY")
+			}
 		}
 	}
 
@@ -214,6 +217,47 @@ func streamOllama(ctx context.Context, opts ChatOptions, cb StreamCallbacks) (*C
 		return payload
 	}
 
+	tryCloudFallback := func(bodyBytes []byte) (*http.Response, []byte, bool) {
+		if opts.Provider != "ollama" || !isLoopbackOllamaURL(baseURL) {
+			return nil, nil, false
+		}
+		cloudKey := getAPIKey(opts, "ollama-api", "OLLAMA_API_KEY")
+		if cloudKey == "" {
+			cloudKey = getAPIKey(opts, "ollama", "OLLAMA_API_KEY")
+		}
+		if cloudKey == "" || cloudKey == "ollama" {
+			return nil, nil, false
+		}
+		cloudBase := opts.OllamaAPIBaseURL
+		if cloudBase == "" {
+			cloudBase = getBaseURL(opts, "ollama-api", "https://ollama.com")
+		}
+		cloudBase = normalizeOllamaBaseURL(cloudBase)
+		if cloudBase == "" || cloudBase == baseURL {
+			return nil, nil, false
+		}
+		cloudReq, rErr := http.NewRequestWithContext(ctx, "POST", cloudBase+"/api/chat", bytes.NewReader(bodyBytes))
+		if rErr != nil {
+			return nil, nil, false
+		}
+		cloudReq.Header.Set("Content-Type", "application/json")
+		cloudReq.Header.Set("User-Agent", "Panj-Daemon/1.0")
+		cloudReq.Header.Set("Authorization", "Bearer "+cloudKey)
+		cloudResp, cErr := http.DefaultClient.Do(cloudReq)
+		if cErr != nil {
+			return nil, nil, false
+		}
+		baseURL = cloudBase
+		chatEndpoint = cloudBase + "/api/chat"
+		apiKey = cloudKey
+		if cloudResp.StatusCode != http.StatusOK {
+			errBytes, _ := io.ReadAll(cloudResp.Body)
+			_ = cloudResp.Body.Close()
+			return cloudResp, errBytes, true
+		}
+		return cloudResp, nil, true
+	}
+
 	sendReq := func(currentCtx int) (*http.Response, []byte, error) {
 		bodyBytes, err := json.Marshal(buildPayload(currentCtx))
 		if err != nil {
@@ -232,41 +276,19 @@ func streamOllama(ctx context.Context, opts ChatOptions, cb StreamCallbacks) (*C
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
-			// If a :cloud model failed to connect to local Ollama and an Ollama API key is available,
-			// transparently retry against OllamaAPIBaseURL (default https://ollama.com).
-			if opts.Provider != "ollama-api" && strings.HasSuffix(strings.ToLower(strings.TrimSpace(opts.Model)), ":cloud") {
-				cloudKey := getAPIKey(opts, "ollama-api", "OLLAMA_API_KEY")
-				if cloudKey != "" && cloudKey != "ollama" {
-					cloudBase := opts.OllamaAPIBaseURL
-					if cloudBase == "" {
-						cloudBase = getBaseURL(opts, "ollama-api", "https://ollama.com")
-					}
-					cloudBase = normalizeOllamaBaseURL(cloudBase)
-					if cloudBase != "" && cloudBase != baseURL {
-						if cloudReq, rErr := http.NewRequestWithContext(ctx, "POST", cloudBase+"/api/chat", bytes.NewReader(bodyBytes)); rErr == nil {
-							cloudReq.Header.Set("Content-Type", "application/json")
-							cloudReq.Header.Set("User-Agent", "Panj-Daemon/1.0")
-							cloudReq.Header.Set("Authorization", "Bearer "+cloudKey)
-							if cloudResp, cErr := http.DefaultClient.Do(cloudReq); cErr == nil {
-								baseURL = cloudBase
-								chatEndpoint = cloudBase + "/api/chat"
-								apiKey = cloudKey
-								if cloudResp.StatusCode != http.StatusOK {
-									errBytes, _ := io.ReadAll(cloudResp.Body)
-									_ = cloudResp.Body.Close()
-									return cloudResp, errBytes, nil
-								}
-								return cloudResp, nil, nil
-							}
-						}
-					}
-				}
+			if cloudResp, errBytes, ok := tryCloudFallback(bodyBytes); ok {
+				return cloudResp, errBytes, nil
 			}
 			return nil, nil, fmt.Errorf("cannot connect to Ollama at %s: %w", baseURL, err)
 		}
 		if resp.StatusCode != http.StatusOK {
 			errBytes, _ := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusNotFound {
+				if cloudResp, cErrBytes, ok := tryCloudFallback(bodyBytes); ok {
+					return cloudResp, cErrBytes, nil
+				}
+			}
 			// If ollama-api returned 401 Unauthorized (e.g. stale provider selection or expired key) and local Ollama is running,
 			// transparently retry against the local Ollama daemon (which handles :cloud and local models natively).
 			if resp.StatusCode == http.StatusUnauthorized && strings.Contains(strings.ToLower(baseURL), "ollama.com") {

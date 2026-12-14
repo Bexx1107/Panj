@@ -51,35 +51,46 @@
         const bind = `providers.${id}.${f}`;
         const val = getPath(s, bind) ?? '';
         if (fm.secret) {
-          return `<div class="field"><span class="field-label">${fm.label}</span>
+          const keyLabel = meta.keyOptional ? 'API ključ (neobvezno)' : fm.label;
+          const keyHint = meta.keyOptional
+            ? 'Neobvezno — za modele Ollama Cloud (ollama.com). Za lokalno Ollamo pusti prazno.'
+            : fm.hint;
+          return `<div class="field"><span class="field-label">${keyLabel}</span>
             <div class="input-wrap"><input class="g-input mono" type="${sui.showKey ? 'text' : 'password'}" name="${bind}" data-bind="${bind}" value="${esc(val)}" placeholder="${esc(meta.keyPlaceholder || 'API ključ')}" autocomplete="off" />
             <button type="button" class="g-btn g-btn--matte g-icon-btn" data-act="toggle-key" title="${sui.showKey ? 'Skrij' : 'Pokaži'}" aria-label="Pokaži ključ">${ico('eye')}</button></div>
-            <span class="field-hint">${fm.hint}</span></div>`;
+            <span class="field-hint">${keyHint}</span></div>`;
         }
-        if (f === 'model' && !meta.local) {
+        if (f === 'model') {
           const p = s.providers[id];
+          const needsKey = !meta.local;
           const hasKey = !!(p.key || '').trim();
+          const canFetch = !needsKey || hasKey;
           const models = Array.isArray(p.models) ? p.models : [];
           let trigHtml;
-          if (!hasKey) trigHtml = '<span class="g-dropdown-placeholder">Najprej vpiši API ključ</span>';
+          if (!canFetch) trigHtml = '<span class="g-dropdown-placeholder">Najprej vpiši API ključ</span>';
           else if (sui.fetchingModels) trigHtml = '<span class="g-dropdown-placeholder">Nalagam modele …</span>';
           else if (val) trigHtml = `<span class="mono">${esc(val)}</span>`;
           else trigHtml = '<span class="g-dropdown-placeholder">Izberi model …</span>';
           const menuHtml = models.length
             ? models.map((m) => `<button type="button" class="g-dropdown-opt mono" aria-selected="${m === val}" data-act="dd-pick" data-value="${esc(m)}"><span>${esc(m)}</span>${ico('check', 'g-dropdown-check')}</button>`).join('')
-            : `<div class="g-dropdown-empty">${esc(sui.modelsErr || 'Klikni gumb za osvežitev, da se naložijo modeli z API-ja.')}</div>`;
-          const hintHtml = !hasKey
+            : `<div class="g-dropdown-empty">${esc(sui.modelsErr || (needsKey ? 'Klikni gumb za osvežitev, da se naložijo modeli z API-ja.' : 'Klikni osveži za nalaganje modelov s strežnika.'))}</div>`;
+          const defaultHint = needsKey
+            ? 'Izberi model s seznama, pridobljenega iz API-ja.'
+            : (id === 'ollama'
+              ? 'Prikazuje lokalne modele in (z API ključem) modele Ollama Cloud.'
+              : 'Izberi model, ki ga ponuja strežnik (klikni osveži za posodobitev).');
+          const hintHtml = !canFetch
             ? '<span class="field-hint" id="cloud-model-hint">Modeli se naložijo z API-ja, ko vpišeš API ključ.</span>'
             : sui.modelsErr
               ? `<span class="field-error" id="cloud-model-hint">${esc(sui.modelsErr)}</span>`
-              : '<span class="field-hint" id="cloud-model-hint">Izberi model s seznama, pridobljenega iz API-ja.</span>';
+              : `<span class="field-hint" id="cloud-model-hint">${defaultHint}</span>`;
           return `<div class="field"><span class="field-label">${fm.label}</span>
             <div class="input-wrap">
               <div class="g-dropdown" data-open="false" data-dd="${bind}">
-                <button type="button" class="g-dropdown-trigger" id="cloud-model-trigger" data-act="dd-toggle" ${!hasKey ? 'disabled' : ''}>${trigHtml}${ico('chev', 'g-dropdown-chev')}</button>
+                <button type="button" class="g-dropdown-trigger" id="cloud-model-trigger" data-act="dd-toggle" ${!canFetch ? 'disabled' : ''}>${trigHtml}${ico('chev', 'g-dropdown-chev')}</button>
                 <div class="g-dropdown-menu">${menuHtml}</div>
               </div>
-              <button type="button" class="g-btn g-btn--matte g-icon-btn" data-act="fetch-models" title="Naloži razpoložljive modele" aria-label="Naloži razpoložljive modele" ${!hasKey || sui.fetchingModels ? 'disabled' : ''}>${ico('refresh')}</button>
+              <button type="button" class="g-btn g-btn--matte g-icon-btn" data-act="fetch-models" title="Naloži razpoložljive modele" aria-label="Naloži razpoložljive modele" ${!canFetch || sui.fetchingModels ? 'disabled' : ''}>${ico('refresh')}</button>
             </div>
             ${hintHtml}</div>`;
         }
@@ -326,6 +337,18 @@
     }
   };
 
+  const maybeFetchModels = () => {
+    const draft = getDraft();
+    if (!draft || settingsSection !== 'models' || !P.api.isOnline()) return;
+    const id = draft.provider;
+    const meta = PROVIDERS[id];
+    const p = draft.providers[id];
+    const canFetch = meta && (meta.local || !!(p?.key || '').trim());
+    if (canFetch && (!Array.isArray(p?.models) || !p.models.length) && !sui.fetchingModels) {
+      P.api.fetchModels(id, sui, renderSettings);
+    }
+  };
+
   const openSettings = (section) => {
     closePops();
     setDraft(clone(getState().settings));
@@ -340,6 +363,7 @@
     renderSettings();
     openOverlay(dom.settingsEl);
     if (settingsSection === 'usage') loadUsage();
+    else if (settingsSection === 'models') maybeFetchModels();
   };
 
   const discardSettings = () => {
@@ -512,29 +536,36 @@
     let v = el.value;
     if (el.dataset.type === 'number') v = v === '' ? 0 : Number(v);
     setPath(draft, el.dataset.bind, v);
-    if (el.dataset.bind.endsWith('.url')) sui.test = null;
+    if (el.dataset.bind.endsWith('.url')) {
+      sui.test = null;
+      sui.modelsErr = null;
+    }
     if (el.dataset.bind.endsWith('.key')) {
-      const hasKey = !!String(v).trim();
       const id = draft.provider;
-      const p = draft.providers[id];
-      const trig = $('#cloud-model-trigger');
-      const fetchBtn = $('[data-act="fetch-models"]', dom.settingsEl);
-      const hint = $('#cloud-model-hint');
-      if (trig) {
-        trig.disabled = !hasKey;
-        const labelHtml = !hasKey
-          ? '<span class="g-dropdown-placeholder">Najprej vpiši API ključ</span>'
-          : p.model
-            ? `<span class="mono">${esc(p.model)}</span>`
-            : '<span class="g-dropdown-placeholder">Izberi model …</span>';
-        trig.innerHTML = `${labelHtml}${ico('chev', 'g-dropdown-chev')}`;
-      }
-      if (fetchBtn) fetchBtn.disabled = !hasKey || sui.fetchingModels;
-      if (hint) {
-        hint.className = hasKey && sui.modelsErr ? 'field-error' : 'field-hint';
-        hint.textContent = !hasKey
-          ? 'Modeli se naložijo z API-ja, ko vpišeš API ključ.'
-          : (sui.modelsErr || 'Izberi model s seznama, pridobljenega iz API-ja.');
+      const meta = PROVIDERS[id];
+      const needsKey = !meta.local;
+      if (needsKey) {
+        const hasKey = !!String(v).trim();
+        const p = draft.providers[id];
+        const trig = $('#cloud-model-trigger');
+        const fetchBtn = $('[data-act="fetch-models"]', dom.settingsEl);
+        const hint = $('#cloud-model-hint');
+        if (trig) {
+          trig.disabled = !hasKey;
+          const labelHtml = !hasKey
+            ? '<span class="g-dropdown-placeholder">Najprej vpiši API ključ</span>'
+            : p.model
+              ? `<span class="mono">${esc(p.model)}</span>`
+              : '<span class="g-dropdown-placeholder">Izberi model …</span>';
+          trig.innerHTML = `${labelHtml}${ico('chev', 'g-dropdown-chev')}`;
+        }
+        if (fetchBtn) fetchBtn.disabled = !hasKey || sui.fetchingModels;
+        if (hint) {
+          hint.className = hasKey && sui.modelsErr ? 'field-error' : 'field-hint';
+          hint.textContent = !hasKey
+            ? 'Modeli se naložijo z API-ja, ko vpišeš API ključ.'
+            : (sui.modelsErr || 'Izberi model s seznama, pridobljenega iz API-ja.');
+        }
       }
     }
     updateSettingsFoot();
@@ -550,8 +581,8 @@
   P.settings = {
     sui,
     getSection: () => settingsSection,
-    setSection: (sec) => { settingsSection = sec; renderSettings(); if (sec === 'usage') loadUsage(); },
-    openSettings, closeSettings, saveSettings, renderSettings,
+    setSection: (sec) => { settingsSection = sec; renderSettings(); if (sec === 'usage') loadUsage(); else if (sec === 'models') maybeFetchModels(); },
+    openSettings, closeSettings, saveSettings, renderSettings, maybeFetchModels,
     openMcpEditor, openSkillEditor, addAllow, resetDemo, checkUpdates,
     loadUsage, clearUsageLog, copyUsageReport,
   };

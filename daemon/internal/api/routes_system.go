@@ -218,7 +218,13 @@ func (s *Server) handleProviderModels(w http.ResponseWriter, r *http.Request) {
 	apiKey := strings.TrimSpace(body.APIKey)
 	if s.Settings != nil {
 		if apiKey == "" {
-			if k, ok := s.Settings.APIKeys[provider]; ok {
+			if provider == "ollama" {
+				if k := strings.TrimSpace(s.Settings.APIKeys["ollama-api"]); k != "" {
+					apiKey = k
+				} else if k := strings.TrimSpace(s.Settings.APIKeys["ollama"]); k != "" {
+					apiKey = k
+				}
+			} else if k, ok := s.Settings.APIKeys[provider]; ok {
 				apiKey = strings.TrimSpace(k)
 			}
 		}
@@ -234,6 +240,98 @@ func (s *Server) handleProviderModels(w http.ResponseWriter, r *http.Request) {
 				baseURL = strings.TrimRight(strings.TrimSpace(s.Settings.OpenAIBaseURL), "/")
 			}
 		}
+	}
+
+	seen := make(map[string]struct{})
+	models := make([]string, 0)
+	addModel := func(id string) {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			return
+		}
+		if _, exists := seen[id]; !exists {
+			seen[id] = struct{}{}
+			models = append(models, id)
+		}
+	}
+
+	if provider == "ollama" {
+		if baseURL == "" {
+			baseURL = "http://127.0.0.1:11434"
+		}
+		lowBase := strings.ToLower(baseURL)
+		isLoopback := strings.Contains(lowBase, "localhost") || strings.Contains(lowBase, "127.0.0.1") || strings.Contains(lowBase, "[::1]")
+		client := &http.Client{Timeout: 10 * time.Second}
+
+		fetchTags := func(targetURL string, authKey string) error {
+			req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, strings.TrimRight(targetURL, "/")+"/api/tags", nil)
+			if err != nil {
+				return err
+			}
+			if authKey != "" {
+				req.Header.Set("Authorization", "Bearer "+authKey)
+			}
+			resp, err := client.Do(req)
+			if err != nil {
+				return err
+			}
+			defer resp.Body.Close()
+			rawBody, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+			if err != nil {
+				return err
+			}
+			if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+				return fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(rawBody)))
+			}
+			var parsed struct {
+				Models []struct {
+					Name string `json:"name"`
+				} `json:"models"`
+			}
+			if err := json.Unmarshal(rawBody, &parsed); err != nil {
+				return err
+			}
+			for _, m := range parsed.Models {
+				addModel(m.Name)
+			}
+			return nil
+		}
+
+		localKey := ""
+		if !isLoopback {
+			localKey = apiKey
+		}
+		anyOK := false
+		var lastErr error
+		if err := fetchTags(baseURL, localKey); err == nil {
+			anyOK = true
+		} else {
+			lastErr = err
+		}
+
+		if apiKey != "" && isLoopback {
+			cloudBase := "https://ollama.com"
+			if s.Settings != nil && strings.TrimSpace(s.Settings.OllamaAPIBaseURL) != "" {
+				cloudBase = strings.TrimRight(strings.TrimSpace(s.Settings.OllamaAPIBaseURL), "/")
+			}
+			if err := fetchTags(cloudBase, apiKey); err == nil {
+				anyOK = true
+			} else if lastErr == nil {
+				lastErr = err
+			}
+		}
+
+		if !anyOK {
+			writeError(w, http.StatusBadGateway, "Povezava z Ollama ni uspela: "+lastErr.Error())
+			return
+		}
+		sort.Strings(models)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status":   "ok",
+			"provider": provider,
+			"models":   models,
+		})
+		return
 	}
 
 	var reqURL string
@@ -279,11 +377,6 @@ func (s *Server) handleProviderModels(w http.ResponseWriter, r *http.Request) {
 			baseURL = "https://generativelanguage.googleapis.com"
 		}
 		reqURL = fmt.Sprintf("%s/v1beta/models?key=%s", baseURL, url.QueryEscape(apiKey))
-	case "ollama":
-		if baseURL == "" {
-			baseURL = "http://127.0.0.1:11434"
-		}
-		reqURL = baseURL + "/api/tags"
 	default:
 		writeError(w, http.StatusBadRequest, "Nepodprt ponudnik: "+provider)
 		return
@@ -329,26 +422,9 @@ func (s *Server) handleProviderModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	seen := make(map[string]struct{})
-	models := make([]string, 0)
-	addModel := func(id string) {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			return
-		}
-		if _, exists := seen[id]; !exists {
-			seen[id] = struct{}{}
-			models = append(models, id)
-		}
-	}
-
-	if provider == "ollama" || provider == "gemini" || provider == "google" {
+	if provider == "gemini" || provider == "google" {
 		for _, m := range parsed.Models {
-			name := m.Name
-			if provider == "gemini" || provider == "google" {
-				name = strings.TrimPrefix(name, "models/")
-			}
-			addModel(name)
+			addModel(strings.TrimPrefix(m.Name, "models/"))
 		}
 	} else {
 		for _, m := range parsed.Data {

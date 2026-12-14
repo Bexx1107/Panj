@@ -923,4 +923,58 @@ func TestProviderModelsEndpoint(t *testing.T) {
 	if modelsAny[0] != "gpt-4.1" || modelsAny[1] != "gpt-5" {
 		t.Errorf("expected sorted models [gpt-4.1 gpt-5], got %v", modelsAny)
 	}
+
+	// Verify llamacpp /v1/models
+	llamaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"Cvetka-R1-27B-Q4_K_M.gguf"}]}`))
+	}))
+	defer llamaSrv.Close()
+
+	lBody, _ := json.Marshal(map[string]any{"provider": "llamacpp", "base_url": llamaSrv.URL})
+	lReq := httptest.NewRequest("POST", "/api/panj/provider-models", bytes.NewReader(lBody))
+	lW := httptest.NewRecorder()
+	handler.ServeHTTP(lW, lReq)
+	if lW.Code != http.StatusOK {
+		t.Fatalf("expected 200 for llamacpp provider-models, got %d: %s", lW.Code, lW.Body.String())
+	}
+	var lRes map[string]any
+	_ = json.NewDecoder(lW.Body).Decode(&lRes)
+	if lModels, ok := lRes["models"].([]any); !ok || len(lModels) != 1 || lModels[0] != "Cvetka-R1-27B-Q4_K_M.gguf" {
+		t.Fatalf("unexpected llamacpp models: %+v", lRes)
+	}
+
+	// Verify Ollama local + cloud merge when loopback + api_key are used
+	olCloudSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/tags" {
+			http.NotFound(w, r)
+			return
+		}
+		if got := r.Header.Get("Authorization"); got != "Bearer ol-cloud-secret" {
+			t.Errorf("expected Authorization 'Bearer ol-cloud-secret', got %q", got)
+		}
+		_, _ = w.Write([]byte(`{"models":[{"name":"deepseek-v4:cloud"},{"name":"kimi-k3:cloud"}]}`))
+	}))
+	defer olCloudSrv.Close()
+	srv.Settings.OllamaAPIBaseURL = olCloudSrv.URL
+
+	olBody, _ := json.Marshal(map[string]any{
+		"provider": "ollama",
+		"base_url": "http://127.0.0.1:1",
+		"api_key":  "ol-cloud-secret",
+	})
+	olReq := httptest.NewRequest("POST", "/api/panj/provider-models", bytes.NewReader(olBody))
+	olW := httptest.NewRecorder()
+	handler.ServeHTTP(olW, olReq)
+	if olW.Code != http.StatusOK {
+		t.Fatalf("expected 200 when Ollama Cloud succeeds even if local port closed, got %d: %s", olW.Code, olW.Body.String())
+	}
+	var olRes map[string]any
+	_ = json.NewDecoder(olW.Body).Decode(&olRes)
+	if olModels, ok := olRes["models"].([]any); !ok || len(olModels) != 2 || olModels[0] != "deepseek-v4:cloud" {
+		t.Fatalf("unexpected merged ollama models: %+v", olRes)
+	}
 }

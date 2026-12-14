@@ -448,8 +448,10 @@
         });
         const count = Array.isArray(res.models) ? res.models.length : 0;
         if (getDraft()) {
-          if (!meta.local && count && Array.isArray(getDraft().providers[id].models)) {
-            getDraft().providers[id].models = res.models;
+          if (count) {
+            if (Array.isArray(getDraft().providers[id].models)) getDraft().providers[id].models = [...res.models];
+            const stProv = getState().settings.providers[id];
+            if (stProv) { stProv.models = [...res.models]; save(); }
           }
           sui.test = { state: 'ok', msg: `Strežnik ${meta.label} se odziva (${count} modelov).` };
         }
@@ -484,9 +486,10 @@
 
   const fetchModels = async (id, sui, onUpdate) => {
     const s = getDraft();
+    const meta = PROVIDERS[id];
     const p = s && s.providers[id];
     const key = p ? (p.key || '').trim() : '';
-    if (!key) return;
+    if (!meta || (!meta.local && !key)) return;
     sui.fetchingModels = true;
     sui.modelsErr = null;
     onUpdate();
@@ -502,7 +505,20 @@
       } else {
         const ctrl = new AbortController();
         const to = setTimeout(() => ctrl.abort(), 5000);
-        if (id === 'openai') {
+        if (id === 'llamacpp' || id === 'lmstudio') {
+          const base = (p.url || (id === 'llamacpp' ? 'http://127.0.0.1:8080' : 'http://127.0.0.1:1234')).replace(/\/+$/, '');
+          const u = base.endsWith('/v1') ? `${base}/models` : `${base}/v1/models`;
+          const r = await fetch(u, { signal: ctrl.signal });
+          if (!r.ok) throw new Error();
+          const d = await r.json();
+          models = (d.data || []).map((m) => m.id).filter(Boolean).sort();
+        } else if (id === 'ollama') {
+          const base = (p.url || 'http://127.0.0.1:11434').replace(/\/+$/, '');
+          const r = await fetch(`${base}/api/tags`, { signal: ctrl.signal });
+          if (!r.ok) throw new Error();
+          const d = await r.json();
+          models = (d.models || []).map((m) => m.name).filter(Boolean).sort();
+        } else if (id === 'openai') {
           const base = (p.url || 'https://api.openai.com/v1').replace(/\/+$/, '');
           const r = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${key}` }, signal: ctrl.signal });
           if (!r.ok) throw new Error();
@@ -526,12 +542,14 @@
       }
       const cur = getDraft();
       if (cur && cur.providers[id]) {
-        cur.providers[id].models = models;
+        cur.providers[id].models = [...models];
+        const stProv = getState().settings.providers[id];
+        if (stProv) { stProv.models = [...models]; save(); }
         if (!cur.providers[id].model && models.length) cur.providers[id].model = models[0];
-        if (!models.length) sui.modelsErr = 'API ni vrnil nobenega modela.';
+        if (!models.length) sui.modelsErr = meta.local ? 'Strežnik ni vrnil nobenega modela.' : 'API ni vrnil nobenega modela.';
       }
     } catch (err) {
-      sui.modelsErr = err?.message || 'Modelov ni bilo mogoče naložiti (preveri API ključ).';
+      sui.modelsErr = err?.message || (meta.local ? `Strežnik ${meta.label} se ne odziva.` : 'Modelov ni bilo mogoče naložiti (preveri API ključ).');
     } finally {
       sui.fetchingModels = false;
       onUpdate();

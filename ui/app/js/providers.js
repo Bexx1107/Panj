@@ -7,7 +7,7 @@
 
   const PROVIDERS = {
     llamacpp: { label: 'llama.cpp', sub: 'Lokalno · GGUF', local: true, health: '/health', fields: ['url', 'model', 'mmproj'] },
-    ollama: { label: 'Ollama', sub: 'Lokalno ali v oblaku', local: true, health: '/api/tags', fields: ['url', 'model'] },
+    ollama: { label: 'Ollama', sub: 'Lokalno ali v oblaku', local: true, health: '/api/tags', fields: ['url', 'key', 'model'], keyPlaceholder: 'API ključ za Ollama Cloud (neobvezno)', keyOptional: true },
     lmstudio: { label: 'LM Studio', sub: 'Lokalno', local: true, health: '/models', fields: ['url', 'model'] },
     openai: { label: 'OpenAI-združljivo', sub: 'OpenAI, Groq, Mistral …', local: false, keyPlaceholder: 'sk-…', fields: ['url', 'key', 'model'] },
     anthropic: { label: 'Anthropic', sub: 'Lastni API ključ', local: false, keyPlaceholder: 'sk-ant-…', fields: ['key', 'model'] },

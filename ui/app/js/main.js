@@ -269,6 +269,7 @@
         sui.fetchingModels = false;
         sui.modelsErr = null;
         P.settings.renderSettings();
+        P.settings.maybeFetchModels();
         return true;
       case 'toggle-key': sui.showKey = !sui.showKey; P.settings.renderSettings(); return true;
       case 'fetch-models': P.api.fetchModels(draft.provider, sui, P.settings.renderSettings); return true;
