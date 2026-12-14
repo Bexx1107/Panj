@@ -29,7 +29,18 @@
   };
 
   const clockNow = () => new Date().toLocaleTimeString('sl-SI', { hour: '2-digit', minute: '2-digit' });
-  const fmtK = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace('.', ',')}k` : String(n));
+  const fmtK = (n) => {
+    const num = Number(n) || 0;
+    if (num >= 1000000) {
+      const v = num / 1000000;
+      return `${v.toFixed(1).replace(/\.0$/, '').replace('.', ',')}M`;
+    }
+    if (num >= 1000) {
+      const v = num / 1000;
+      return `${(v >= 100 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '').replace('.', ','))}k`;
+    }
+    return String(Math.round(num));
+  };
 
   // Slovenian plural: 1 / 2 / 3–4 / 5+
   const plural = (n, one, two, few, many) => {

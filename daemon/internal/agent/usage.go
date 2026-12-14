@@ -19,6 +19,8 @@ import (
 var (
 	cachedCoreToolsTokensOnce sync.Once
 	cachedCoreToolsTokens     int
+	cachedChatToolsTokensOnce sync.Once
+	cachedChatToolsTokens     int
 )
 
 func coreToolsSchemaTokens() int {
@@ -31,6 +33,18 @@ func coreToolsSchemaTokens() int {
 		}
 	})
 	return cachedCoreToolsTokens
+}
+
+func chatToolsSchemaTokens() int {
+	cachedChatToolsTokensOnce.Do(func() {
+		if b, err := json.Marshal(buildActiveToolDefinitions("Chat", "", false, nil, nil, nil)); err == nil {
+			cachedChatToolsTokens = len(b) / 4
+		}
+		if cachedChatToolsTokens <= 0 {
+			cachedChatToolsTokens = 950
+		}
+	})
+	return cachedChatToolsTokens
 }
 
 // UsageRecord tracks token consumption and estimated cost for an agent or subagent turn.
@@ -703,7 +717,11 @@ func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride 
 		systemPromptTokens = 1
 	}
 	toolsTokens := 0
-	if !isChatMode || !isCvetka {
+	if isChatMode {
+		if !isCvetka {
+			toolsTokens = chatToolsSchemaTokens()
+		}
+	} else {
 		toolsTokens = coreToolsSchemaTokens()
 	}
 	memoryTokens := len(memory.FormatForSystemPrompt(wsPath, 12)) / 4
@@ -759,7 +777,8 @@ func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride 
 		}
 	}
 
-	totalActiveContext := systemPromptTokens + toolsTokens + memoryTokens + historyUserTokens + historyAgentTokens + historyToolsTokens
+	baseSysPlusTools := systemPromptTokens + toolsTokens
+	totalActiveContext := baseSysPlusTools + memoryTokens + historyUserTokens + historyAgentTokens + historyToolsTokens
 	measured := false
 	if latestLastPrompt > 0 {
 		measuredTotal := latestLastPrompt + latestOutTokens
@@ -770,6 +789,17 @@ func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride 
 			historyUserTokens = 0
 			historyAgentTokens = 0
 			historyToolsTokens = 0
+			if systemPromptTokens > measuredTotal {
+				systemPromptTokens = measuredTotal
+			}
+			remAfterSys := measuredTotal - systemPromptTokens
+			if memoryTokens > remAfterSys {
+				memoryTokens = remAfterSys
+			}
+			toolsTokens = remAfterSys - memoryTokens
+			if toolsTokens < 0 {
+				toolsTokens = 0
+			}
 		} else {
 			remaining := measuredTotal - fixedSys
 			if historyToolsTokens > remaining {
@@ -835,7 +865,7 @@ func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride 
 			}
 		}
 		cMem := len(memory.FormatForSystemPrompt(cWS, 12)) / 4
-		cTotal := systemPromptTokens + toolsTokens + cMem + cUser + cAgent + cTools
+		cTotal := baseSysPlusTools + cMem + cUser + cAgent + cTools
 		cPercent := (float64(cTotal) / float64(cLimit)) * 100.0
 
 		sessionsList = append(sessionsList, map[string]any{
