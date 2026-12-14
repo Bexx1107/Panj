@@ -1,0 +1,362 @@
+/* --------------------------------------------------------------------------
+   Composer
+   -------------------------------------------------------------------------- */
+
+.composer-wrap {
+  padding: 0 28px 18px;
+  position: relative;
+  z-index: 3;
+}
+
+.composer-wrap::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 28px;
+  background: linear-gradient(180deg, transparent, var(--bg));
+  pointer-events: none;
+}
+
+.composer {
+  position: relative;
+  max-width: 780px;
+  margin: 0 auto;
+  background: var(--surf);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  box-shadow: var(--top-sheen), 0 10px 30px -22px rgba(0, 0, 0, 0.45);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  transition: border-color 130ms ease, box-shadow 130ms ease;
+}
+
+.composer:focus-within {
+  border-color: var(--honey-line);
+}
+
+.composer.is-drop {
+  border-style: dashed;
+  border-color: var(--honey-line);
+  box-shadow: 0 0 0 4px var(--honey-bg);
+}
+
+.composer-attach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 10px 0;
+}
+
+.composer textarea {
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  padding: 13px 14px 6px;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  min-height: 48px;
+  max-height: 220px;
+}
+
+.composer textarea::placeholder {
+  color: var(--fg-muted);
+}
+
+.composer-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px 8px;
+}
+
+.composer-bar .g-btn,
+.composer-bar .g-seg-btn,
+.composer-bar .g-segment,
+.ctx-ring {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#model-pick-label {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-bar .g-segment {
+  margin-left: 2px;
+}
+
+.composer-bar .g-seg-btn {
+  padding: 4px 10px;
+  font-size: 0.73rem;
+}
+
+.attach-btn {
+  width: 32px;
+  height: 32px;
+}
+
+.composer-spacer {
+  flex: 1;
+}
+
+.ctx-ring {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ctx-ring:hover {
+  background: var(--track);
+  color: var(--fg-secondary);
+}
+
+.ctx-ring svg {
+  width: 16px;
+  height: 16px;
+  transform: rotate(-90deg);
+}
+
+.ring-track {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 3;
+}
+
+.ring-fill {
+  fill: none;
+  stroke: var(--honey-line);
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 300ms ease;
+}
+
+.send-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+}
+
+.stop-square {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+/* Popovers anchored to the composer */
+.popover {
+  position: absolute;
+  z-index: 40;
+  background: var(--surf);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  box-shadow: var(--shadow-pop);
+  padding: 4px;
+  display: grid;
+  gap: 2px;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 120ms ease, transform 150ms ease;
+}
+
+.popover[data-open='true'] {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.popover .sidebar-label {
+  padding: 6px 10px 3px;
+}
+
+.popover .g-menu-item {
+  width: 100%;
+}
+
+.popover .g-menu-item small {
+  margin-left: auto;
+  font-size: 0.68rem;
+  color: var(--fg-muted);
+  font-weight: 400;
+}
+
+.pop-attach {
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: 260px;
+}
+
+.pop-suggest {
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.pop-suggest .g-menu-item[aria-selected='true'] {
+  background: var(--honey-bg);
+  color: var(--honey-fg);
+}
+
+.pop-suggest .g-menu-item .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pop-ctx {
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: 300px;
+  padding: 14px;
+  gap: 12px;
+}
+
+.ctx-big {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.ctx-big small {
+  font-family: var(--font-ui);
+  font-size: 0.74rem;
+  font-weight: 400;
+  color: var(--fg-muted);
+  letter-spacing: 0;
+}
+
+.ctx-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--track);
+}
+
+.ctx-bar span {
+  height: 100%;
+}
+
+.ctx-legend {
+  display: grid;
+  gap: 5px;
+  font-size: 0.74rem;
+  color: var(--fg-secondary);
+}
+
+.ctx-legend div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ctx-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.ctx-legend b {
+  margin-left: auto;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.pop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.76rem;
+  color: var(--fg-secondary);
+}
+
+/* Model picker (opens upward) */
+.model-pick {
+  position: relative;
+}
+
+.model-pick > .g-btn {
+  gap: 7px;
+  padding: 5px 9px 5px 6px;
+}
+
+.model-pick > .g-btn .acc-chev {
+  width: 13px;
+  height: 13px;
+}
+
+.model-pick[data-open='true'] > .g-btn .acc-chev {
+  transform: rotate(180deg);
+}
+
+.pick-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: 310px;
+  z-index: 40;
+  background: var(--surf);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  box-shadow: var(--shadow-pop);
+  padding: 4px;
+  display: grid;
+  gap: 2px;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 130ms ease, transform 160ms ease;
+}
+
+.model-pick[data-open='true'] .pick-menu {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.pick-menu .g-dropdown-opt {
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.pick-menu .g-dropdown-opt[aria-disabled='true'] {
+  opacity: 0.5;
+}
+
+.pick-opt-text {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+}
+
+.pick-opt-text small {
+  font-size: 0.68rem;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.pick-menu .sidebar-label {
+  padding: 6px 10px 3px;
+}
+

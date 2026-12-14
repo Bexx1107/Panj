@@ -4,6 +4,7 @@
 (() => {
   'use strict';
 
+  const P = (window.Panj = window.Panj || {});
   const HOUR = 3600 * 1000;
 
   const defaultSettings = () => ({
@@ -60,7 +61,9 @@
         {
           id: 'p2', name: 'panj', path: 'C:\\Projekti\\panj', open: false,
           files: [
-            [0, 'd', 'ui'], [1, 'd', 'app'], [2, 'f', 'index.html'], [2, 'f', 'panj.css'], [2, 'f', 'panj.js'],
+            [0, 'd', 'ui'], [1, 'd', 'app'], [2, 'f', 'index.html'],
+            [2, 'd', 'css'], [3, 'f', 'theme.css'], [3, 'f', 'shell.css'],
+            [2, 'd', 'js'], [3, 'f', 'main.js'],
             [1, 'd', 'matte-material'], [2, 'f', 'styles.css'], [0, 'f', 'README.md'],
           ],
         },
@@ -302,5 +305,5 @@
     ],
   };
 
-  window.PANJ_DATA = { seed, defaultSettings, files };
+  P.data = { seed, defaultSettings, files };
 })();

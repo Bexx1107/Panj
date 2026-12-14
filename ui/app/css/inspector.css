@@ -1,0 +1,199 @@
+/* --------------------------------------------------------------------------
+   Inspector (right panel)
+   -------------------------------------------------------------------------- */
+
+.inspector {
+  border-left: 1px solid var(--border);
+  background: var(--sidebar-bg);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+}
+
+.insp-head {
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.insp-head .g-segment {
+  display: flex;
+  width: 100%;
+}
+
+.insp-head .g-seg-btn {
+  flex: 1;
+  padding: 5px 4px;
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+
+.insp-body {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 12px;
+  min-height: 0;
+}
+
+.insp-panel {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+
+.insp-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--fg-secondary);
+}
+
+.insp-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 48px 12px;
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--fg-muted);
+}
+
+.insp-empty .g-ico {
+  width: 22px;
+  height: 22px;
+  opacity: 0.6;
+}
+
+.file-change {
+  background: var(--surf);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--top-sheen);
+  overflow: hidden;
+}
+
+.file-change-head {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.file-change-head:hover {
+  background: var(--surf-hover);
+}
+
+.file-change-head .mono {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-change .code {
+  border-top: 1px solid var(--border);
+  background: var(--track);
+  font-size: 0.7rem;
+}
+
+.file-change-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.tree {
+  display: grid;
+  gap: 1px;
+  font-size: 0.78rem;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  color: var(--fg-secondary);
+  border: 0;
+  background: transparent;
+  text-align: left;
+  width: 100%;
+  min-width: 0;
+}
+
+.tree-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.tree-row {
+  cursor: pointer;
+}
+
+button.tree-row:hover {
+  background: var(--track);
+  color: var(--fg);
+}
+
+.tree-row .g-ico {
+  width: 14px;
+  height: 14px;
+  color: var(--fg-muted);
+}
+
+.tree-row[data-depth='1'] { padding-left: 26px; }
+.tree-row[data-depth='2'] { padding-left: 44px; }
+.tree-row[data-depth='3'] { padding-left: 62px; }
+
+.tree-row .tag {
+  margin-left: auto;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--honey-fg);
+  background: var(--honey-bg);
+  padding: 0 5px;
+  border-radius: 3px;
+}
+
+.term {
+  background: var(--track);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.term-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.72rem;
+  color: var(--fg-muted);
+}
+
+.term-head .g-ico {
+  width: 14px;
+  height: 14px;
+}
+
+.term .code {
+  font-size: 0.7rem;
+}
+

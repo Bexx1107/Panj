@@ -1,0 +1,253 @@
+// Panj · main conversation thread, tool steps, command approval cards, and empty view.
+
+(() => {
+  'use strict';
+
+  const P = (window.Panj = window.Panj || {});
+  const { $, esc, md } = P.u;
+  const { ico, hexFlower } = P.icons;
+  const { dom, ui, live, activeConv, currentProject } = P.store;
+
+  const STEP_KIND = {
+    read: { ico: 'file', c: 'mc-sky', verb: 'Prebrala', file: true },
+    search: { ico: 'search', c: 'mc-tangerine', verb: 'Iskala' },
+    edit: { ico: 'edit', c: 'mc-amber', verb: 'Uredila', file: true },
+    run: { ico: 'terminal', c: 'mc-iris', verb: 'Zagnala' },
+    list: { ico: 'folder', c: 'mc-cobalt', verb: 'Pregledala' },
+  };
+
+  const diffstat = (a, d) => `<span class="diffstat"><span class="add">+${a}</span> <span class="del">−${d}</span></span>`;
+
+  const lineHtml = (s, diff) => {
+    let cls = 'ln';
+    let text = s;
+    if (s.startsWith('✔ ')) {
+      cls += ' ln--ok';
+      text = s.slice(2);
+    } else if (diff) {
+      if (s.startsWith('@@')) cls += ' ln--hunk';
+      else if (s.startsWith('+')) cls += ' ln--add';
+      else if (s.startsWith('-')) cls += ' ln--del';
+    }
+    return `<span class="${cls}">${esc(text)}</span>`;
+  };
+
+  const codeHtml = (lines, diff, numbered) =>
+    `<pre class="code${numbered ? ' code--numbered' : ''}">${lines.map((l) => lineHtml(l, diff)).join('')}</pre>`;
+
+  const stepHtml = (st) => {
+    const k = STEP_KIND[st.k];
+    const hasBody = st.lines && st.lines.length;
+    const right = st.k === 'edit' ? diffstat(st.add, st.del) : esc(st.r || '');
+    const status = st.denied
+      ? `<span class="step-denied" title="Zavrnjeno">${ico('x')}</span>`
+      : `<span class="step-ok">${ico('check')}</span>`;
+    const target = k.file
+      ? `<button type="button" class="file-link" data-act="open-file" data-path="${esc(st.t)}" title="Odpri datoteko">${esc(st.t)}</button>`
+      : `<b class="mono">${esc(st.t)}</b>`;
+    return `
+      <div class="step" data-open="${st.open && hasBody ? 'true' : 'false'}">
+        <div class="step-head" ${hasBody ? 'role="button" tabindex="0" data-act="toggle-step"' : ''}>
+          <span class="step-ico ${k.c}">${ico(k.ico)}</span>
+          <span class="step-label">${k.verb} ${target}</span>
+          <span class="step-right">${right} ${status}${hasBody ? ico('chev') : '<span class="chev-gap"></span>'}</span>
+        </div>
+        ${hasBody ? `<div class="step-body">${codeHtml(st.lines, st.k === 'edit')}</div>` : ''}
+      </div>`;
+  };
+
+  const partHtml = (p) => {
+    switch (p.t) {
+      case 'think':
+        return `<div class="think" data-open="${live().showThinking ? 'true' : 'false'}"><button type="button" class="think-btn" data-act="toggle-think">Razmišljala ${p.sec} s ${ico('chev')}</button><div class="think-body">${md(p.text)}</div></div>`;
+      case 'steps':
+        return `<div class="steps">${p.items.map(stepHtml).join('')}</div>`;
+      case 'p':
+        return `<div class="prose"><p>${md(p.text)}</p></div>`;
+      case 'stopped':
+        return '<div class="prose prose--muted"><p>Odgovor je bil ustavljen.</p></div>';
+      case 'facts':
+        return `<div class="facts">${p.items.map(([k, v, c]) => `<div class="fact ${c}"><span class="fact-k">${esc(k)}</span><span class="fact-v">${esc(v)}</span></div>`).join('')}</div>`;
+      case 'table':
+        return `<div class="g-table-wrap"><table class="g-table"><thead><tr>${p.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${p.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      case 'list':
+        return `<ul class="prose prose-list">${p.items.map((i) => `<li>${md(i)}</li>`).join('')}</ul>`;
+      case 'quote':
+        return `<blockquote class="quote">${md(p.text)}</blockquote>`;
+      case 'code':
+        return `<div class="codeblock"><div class="codeblock-head"><span class="mono">${esc(p.lang)}</span><button type="button" class="g-btn g-btn--ghost g-btn--sm" data-act="copy-code">${ico('copy')}<span>Kopiraj</span></button></div>${codeHtml(p.text.split('\n'), false)}</div>`;
+      default:
+        return '';
+    }
+  };
+
+  const approvalHtml = (m, idx) => `
+    <div class="approval">
+      <div class="approval-head"><span class="step-ico mc-iris">${ico('terminal')}</span>Cvetka želi zagnati ukaz</div>
+      <div class="approval-cmd">${esc(m.approval.cmd)}</div>
+      <div class="approval-meta">V mapi ${esc(m.approval.cwd)} · časovna omejitev ${live().cmdTimeout} s</div>
+      <div class="approval-actions">
+        <button type="button" class="g-btn g-btn--ghost g-btn--sm" data-act="approval-deny" data-idx="${idx}">Zavrni</button>
+        <button type="button" class="g-btn g-btn--matte g-btn--sm" data-act="approval-always" data-idx="${idx}">Vedno dovoli</button>
+        <button type="button" class="g-btn g-btn--primary g-btn--sm" data-act="approval-once" data-idx="${idx}">${ico('check')}<span>Dovoli</span></button>
+      </div>
+    </div>`;
+
+  const attachChip = (a, removable, i) => `
+    <span class="attach-chip">
+      <span class="attach-thumb ${a.image ? 'mc-amber' : 'mc-sky'}">${a.url ? `<img src="${a.url}" alt="" />` : ico(a.image ? 'image' : 'file')}</span>
+      <span class="attach-name">${esc(a.name)}</span><span class="attach-size">${esc(a.size)}</span>
+      ${removable ? `<button type="button" class="icon-act" data-act="remove-attach" data-i="${i}" aria-label="Odstrani priponko">${ico('x')}</button>` : ''}
+    </span>`;
+
+  const userHtml = (m, idx, c) => {
+    if (ui.editMsg && ui.editMsg.cid === c.id && ui.editMsg.idx === idx) {
+      return `
+        <div class="msg-edit">
+          <textarea id="edit-msg-input" name="edit-message">${esc(m.text)}</textarea>
+          <div class="btn-row">
+            <span class="card-sub" style="margin-right:auto">Sporočila za tem bodo zamenjana z novim odgovorom.</span>
+            <button type="button" class="g-btn g-btn--ghost g-btn--sm" data-act="edit-cancel">Prekliči</button>
+            <button type="button" class="g-btn g-btn--primary g-btn--sm" data-act="edit-save" data-idx="${idx}">Pošlji</button>
+          </div>
+        </div>`;
+    }
+    const busy = c.messages.some((x) => x.pending);
+    return `
+      <div class="msg-user">
+        ${(m.attach || []).map((a) => attachChip(a, false)).join('')}
+        ${m.text ? `<div class="msg-user-bubble">${md(m.text)}</div>` : ''}
+        <div class="msg-user-actions">
+          <button type="button" class="g-btn g-btn--ghost" data-act="copy-user" data-idx="${idx}">${ico('copy')}<span>Kopiraj</span></button>
+          ${busy ? '' : `<button type="button" class="g-btn g-btn--ghost" data-act="edit-msg" data-idx="${idx}">${ico('edit')}<span>Uredi</span></button>`}
+        </div>
+      </div>`;
+  };
+
+  const agentHtml = (m, idx, c) => {
+    const hasPending = c.changes.some((ch) => ch.state === 'pending');
+    const isLast = idx === c.messages.length - 1;
+    let body;
+    if (m.pending) {
+      body = `<div class="working">${hexFlower()}<span>Razmišlja …</span></div>`;
+    } else {
+      body = m.parts.map(partHtml).join('');
+      if (m.approval && m.approval.state === 'pending') {
+        body += approvalHtml(m, idx);
+      } else {
+        body += `
+          <div class="msg-actions">
+            <button type="button" class="g-btn g-btn--ghost" data-act="copy-msg">${ico('copy')}<span>Kopiraj</span></button>
+            ${isLast ? `<button type="button" class="g-btn g-btn--ghost" data-act="regenerate" data-idx="${idx}">${ico('redo')}<span>Ponovi</span></button>` : ''}
+            ${m.undo && hasPending ? `<button type="button" class="g-btn g-btn--ghost" data-act="reject-all">${ico('undo')}<span>Razveljavi spremembe</span></button>` : ''}
+          </div>`;
+      }
+    }
+    return `
+      <div class="msg-agent">
+        <span class="hex mc-coral" title="Cvetka">C</span>
+        <div class="msg-agent-body">
+          <div class="msg-meta"><b>Cvetka</b><span>${esc(m.time || '')}</span></div>
+          ${body}
+        </div>
+      </div>`;
+  };
+
+  const greeting = () => {
+    const h = new Date().getHours();
+    if (h >= 5 && h < 10) return 'Dobro jutro.';
+    if (h >= 10 && h < 18) return 'Dober dan.';
+    return 'Dober večer.';
+  };
+
+  // Rough token estimate for the context ring.
+  const contextStats = (c) => {
+    const max = 32768;
+    if (!c) return { system: 0, convo: 0, files: 0, total: 0, max };
+    const from = c.compactAt || 0;
+    const msgs = c.messages.slice(from);
+    const convo = Math.round(JSON.stringify(msgs.map((m) => [m.text, m.parts])).length / 3.6) + (from ? 600 : 0);
+    const files = msgs.reduce((n, m) => n + (m.attach || []).reduce((k, a) => k + (a.image ? 850 : 1200), 0), 0);
+    const system = 1400;
+    return { system, convo, files, total: system + convo + files, max };
+  };
+
+  const updateContextRing = () => {
+    const c = activeConv();
+    const st = contextStats(c);
+    const pct = c ? Math.min(100, Math.round((st.total / st.max) * 100)) : 0;
+    const circ = 37.7;
+    $('#ctx-ring .ring-fill').setAttribute('stroke-dashoffset', String(circ - (circ * pct) / 100));
+    $('#ctx-pct').textContent = `${pct} %`;
+    if (dom.popCtx.dataset.open === 'true') P.composer.renderCtxPop();
+  };
+
+  const updateSendButton = () => {
+    const c = activeConv();
+    const busy = !!(c && c.messages.some((m) => m.pending));
+    const btn = $('#send-btn');
+    btn.dataset.act = busy ? 'stop' : 'send';
+    btn.setAttribute('aria-label', busy ? 'Ustavi (Esc)' : 'Pošlji');
+    btn.title = busy ? 'Ustavi (Esc)' : 'Pošlji (Enter)';
+    btn.innerHTML = busy ? '<span class="stop-square"></span>' : ico('arrow');
+  };
+
+  const renderMain = () => {
+    const c = activeConv();
+    const p = currentProject();
+    $('#crumb-project').textContent = p ? p.name : 'Brez projekta';
+    $('#crumb-title').textContent = c ? c.title : 'Nov pogovor';
+    document.title = c ? `${c.title} · Panj` : 'Panj';
+
+    if (!c) {
+      dom.viewThread.hidden = true;
+      dom.viewEmpty.hidden = false;
+      $('#greeting').textContent = greeting();
+      $('#empty-sub').textContent = p
+        ? `Nov pogovor v projektu ${p.name}.`
+        : 'Kaj delamo danes? Cvetka teče na tvojem računalniku.';
+    } else {
+      dom.viewEmpty.hidden = true;
+      dom.viewThread.hidden = false;
+      dom.thread.innerHTML = c.messages.map((m, i) => {
+        const note = c.compactAt && i === c.compactAt ? '<div class="compact-note">Starejši del pogovora je strnjen v povzetek</div>' : '';
+        return note + (m.role === 'user' ? userHtml(m, i, c) : agentHtml(m, i, c));
+      }).join('');
+      const ed = $('#edit-msg-input');
+      if (ed) {
+        ed.focus();
+        ed.setSelectionRange(ed.value.length, ed.value.length);
+      }
+    }
+    updateContextRing();
+    updateSendButton();
+  };
+
+  const scrollBottom = () => { dom.viewThread.scrollTop = dom.viewThread.scrollHeight; };
+
+  // Step heads are role=button divs; inline edit handles Enter/Esc
+  dom.thread.addEventListener('keydown', (e) => {
+    const head = e.target.closest('.step-head[role="button"]');
+    if (head && e.target === head && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      head.click();
+    }
+    if (e.target.id === 'edit-msg-input') {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        const btn = $('[data-act="edit-save"]', dom.thread);
+        if (btn) btn.click();
+      }
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        ui.editMsg = null;
+        renderMain();
+      }
+    }
+  });
+
+  P.thread = {
+    diffstat, codeHtml, attachChip, contextStats,
+    updateContextRing, updateSendButton, renderMain, scrollBottom,
+  };
+})();
