@@ -7,7 +7,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 0 10px 0 14px;
+  padding: 0 0 0 14px;
   border-bottom: 1px solid var(--border);
   background: var(--sidebar-bg);
   position: relative;
@@ -20,6 +20,62 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+
+.topbar-right {
+  height: 100%;
+  gap: 0;
+  flex-shrink: 0;
+}
+
+.topbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+}
+
+.topbar-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  margin-right: 2px;
+  flex-shrink: 0;
+}
+
+.win-controls {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+}
+
+.win-btn {
+  width: 44px;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.win-btn .g-ico {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.5;
+}
+
+.win-btn:hover {
+  background: var(--surface-2, rgba(128, 128, 128, 0.14));
+  color: var(--fg);
+}
+
+.win-btn--close:hover {
+  background: #c42b1c;
+  color: #ffffff;
 }
 
 .brand {

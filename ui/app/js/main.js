@@ -18,6 +18,14 @@
   };
   P.renderAll = renderAll;
 
+  const postWindowIPC = (type) => {
+    if (window.ipc && typeof window.ipc.postMessage === 'function') {
+      window.ipc.postMessage(JSON.stringify({ type }));
+      return true;
+    }
+    return false;
+  };
+
   const handleAct = (act, el) => {
     const state = getState();
     const draft = getDraft();
@@ -33,6 +41,18 @@
       case 'open-settings': P.settings.openSettings(el.dataset.section); return true;
       case 'close-settings': P.settings.closeSettings(); return true;
       case 'save-settings': P.settings.saveSettings(); return true;
+      case 'win-minimize':
+        if (!postWindowIPC('window_minimize')) toast('Gumbi okna delujejo v namizni aplikaciji Panj.');
+        return true;
+      case 'win-maximize':
+        if (!postWindowIPC('window_maximize')) {
+          if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+          else document.documentElement.requestFullscreen().catch(() => toast('Gumbi okna delujejo v namizni aplikaciji Panj.'));
+        }
+        return true;
+      case 'win-close':
+        if (!postWindowIPC('window_close')) toast('Gumbi okna delujejo v namizni aplikaciji Panj.');
+        return true;
 
       // Sidebar
       case 'new-chat': P.sidebar.startNewChat(); return true;
@@ -377,6 +397,19 @@
     if (ui.editMsg) { ui.editMsg = null; P.thread.renderMain(); return; }
     P.api.stopReply();
   });
+
+  // Frameless desktop titlebar drag & double-click maximize
+  const topbarEl = $('.topbar');
+  if (topbarEl) {
+    topbarEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.target.closest('button, a, input, [data-act]')) return;
+      postWindowIPC('window_drag');
+    });
+    topbarEl.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button, a, input, [data-act]')) return;
+      postWindowIPC('window_maximize');
+    });
+  }
 
   // Keep relative times fresh
   setInterval(P.sidebar.renderSidebar, 60 * 1000);
