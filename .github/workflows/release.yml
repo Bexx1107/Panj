@@ -1,0 +1,75 @@
+name: Panj Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-release:
+    name: Build & Publish Windows Release
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.sum
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Go internal tests
+        working-directory: daemon
+        run: go test -count=1 ./internal/...
+
+      - name: Build Windows binaries and UI bundle
+        run: .\build.ps1
+
+      - name: Package portable ZIP and SHA256SUMS
+        id: pkg
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "push") { "${{ github.ref_name }}" } else { "${{ inputs.tag }}" }
+          if (-not $tag) { throw "Missing release tag" }
+          $zipName = "Panj-$tag-win64.zip"
+          Compress-Archive -Path "dist\*" -DestinationPath $zipName -Force
+
+          $filesToHash = @(
+            $zipName,
+            "dist\Panj.exe",
+            "dist\panjd.exe",
+            "dist\WebView2Loader.dll"
+          )
+          $sums = foreach ($f in $filesToHash) {
+            $h = (Get-FileHash -Path $f -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $(Split-Path $f -Leaf)"
+          }
+          $sums | Set-Content -Path "SHA256SUMS.txt" -Encoding ASCII
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "zip=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.pkg.outputs.tag }}"
+          $zip = "${{ steps.pkg.outputs.zip }}"
+          $assets = @($zip, "dist\Panj.exe", "dist\panjd.exe", "dist\WebView2Loader.dll", "SHA256SUMS.txt")
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @assets --clobber
+          } else {
+            gh release create $tag @assets --title "Panj $tag" --generate-notes
+          }

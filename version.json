@@ -1,0 +1,23 @@
+{
+  "version": "0.1.0",
+  "published_at": "2026-12-15",
+  "channel": "stable",
+  "download_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.0/Panj.exe",
+  "daemon_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.0/panjd.exe",
+  "webview2_loader_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.0/WebView2Loader.dll",
+  "notes": "Panj v0.1.0 — prva javna različica za Windows (Panj.exe + panjd.exe).",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-15",
+      "title": "Panj v0.1.0 — prva izdaja za Windows",
+      "tag": "LATEST",
+      "changes": [
+        "Namizna aplikacija za Windows (Rust Wry/WebView2) in lokalni strežnik Go (panjd)",
+        "Podpora za lokalno Cvetko prek llama.cpp (GGUF + mmproj), Ollama, LM Studio ter OpenAI, Anthropic in Google Gemini",
+        "Projektni način z urejanjem datotek, pregledom sprememb, terminalom, spominom, MCP in veščinami",
+        "Spremljanje konteksta in porabe žetonov, samodejno strnjevanje pogovora ter slovenski črkovalnik (sl-SI)"
+      ]
+    }
+  ]
+}

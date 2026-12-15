@@ -1,0 +1,77 @@
+name: Panj CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  go-test:
+    name: Go Daemon Tests & Build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.sum
+
+      - name: Run Go internal test suite
+        working-directory: daemon
+        run: go test -count=1 ./internal/...
+
+      - name: Build panjd binary
+        working-directory: daemon
+        run: go build ./cmd/panjd
+
+  web-ui-check:
+    name: Desktop Web UI Offline & JS Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Validate offline assets and JS modules
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess
+
+          app_dir = os.path.join("ui", "app")
+          with open(os.path.join(app_dir, "index.html"), "r", encoding="utf-8") as f:
+              html = f.read()
+
+          ext_refs = re.findall(r'(?i)<(?:script[^>]+src|link[^>]+href)="(https?://[^"]+)"', html)
+          assert not ext_refs, f"External CDN tags found in index.html: {ext_refs}"
+
+          refs = re.findall(r'(?:href|src)="(\.?\.?/[^"]+)"', html)
+          assert len(refs) >= 15, f"Expected local asset refs in index.html, found {len(refs)}"
+          for ref in refs:
+              p = os.path.normpath(os.path.join(app_dir, ref))
+              assert os.path.isfile(p) and os.path.getsize(p) > 0, f"Missing or empty asset: {p}"
+
+          js_files = sorted(f for f in os.listdir(os.path.join(app_dir, "js")) if f.endswith(".js"))
+          assert len(js_files) >= 10, f"Expected JS modules under ui/app/js, found {len(js_files)}"
+          for jf in js_files:
+              p = os.path.join(app_dir, "js", jf)
+              r = subprocess.run(["node", "--check", p], capture_output=True, text=True)
+              assert r.returncode == 0, f"node --check failed on {p}:\n{r.stderr}"
+
+          print(f"Verified {len(refs)} local HTML refs and {len(js_files)} JS modules cleanly.")
+          PY
+
+  rust-desktop-check:
+    name: Rust Desktop Shell Check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Run cargo check on panj-desktop
+        working-directory: crates/panj-desktop
+        run: cargo check

@@ -1,5 +1,5 @@
 // Package updater provides automatic update checks, manifest parsing, changelog merging,
-// and safe binary staging for Unjess Desktop & Daemon.
+// and safe binary staging for Panj Desktop & Daemon.
 package updater
 
 import (
@@ -32,7 +32,7 @@ var (
 	parentDesktopExe string
 )
 
-// SetParentExecutable records the known path to the parent Unjess desktop executable.
+// SetParentExecutable records the known path to the parent Panj desktop executable.
 func SetParentExecutable(path string) {
 	updaterMu.Lock()
 	defer updaterMu.Unlock()
@@ -53,7 +53,7 @@ func init() {
 				_ = os.Remove(oldExe)
 			}
 			dir := filepath.Dir(resolved)
-			for _, name := range []string{"Unjess.exe.old", "unjess-desktop.exe.old", "unjessd.exe.old", "unjess-cli.exe.old", "WebView2Loader.dll.old"} {
+			for _, name := range []string{"Panj.exe.old", "panj-desktop.exe.old", "panjd.exe.old", "WebView2Loader.dll.old"} {
 				p := filepath.Join(dir, name)
 				if _, err := os.Stat(p); err == nil {
 					_ = os.Remove(p)
@@ -381,7 +381,7 @@ func ApplyUpdate(updateURL string) (map[string]any, error) {
 			"current_version": CurrentVersion,
 			"updated_to":      CurrentVersion,
 			"restarting":      false,
-			"message":         "Unjess is already up to date.",
+			"message":         "Panj is already up to date.",
 		}, nil
 	}
 
@@ -395,16 +395,16 @@ func ApplyUpdate(updateURL string) (map[string]any, error) {
 
 	var updatedAny bool
 
-	// 1. Stage desktop executable if found (and keep sibling Unjess.exe / unjess-desktop.exe in sync)
+	// 1. Stage desktop executable if found (and keep sibling Panj.exe / panj-desktop.exe in sync)
 	if desktopExe != "" && downloadURL != "" {
-		if err := stageBinary(downloadURL, desktopExe, "Unjess.exe"); err == nil {
+		if err := stageBinary(downloadURL, desktopExe, "Panj.exe"); err == nil {
 			updatedAny = true
 		}
 		desktopDir := filepath.Dir(desktopExe)
-		for _, altName := range []string{"Unjess.exe", "unjess-desktop.exe"} {
+		for _, altName := range []string{"Panj.exe", "panj-desktop.exe"} {
 			altPath := filepath.Join(desktopDir, altName)
 			if filepath.Clean(altPath) != filepath.Clean(desktopExe) && fileExists(altPath) {
-				_ = stageBinary(downloadURL, altPath, "Unjess.exe")
+				_ = stageBinary(downloadURL, altPath, "Panj.exe")
 			}
 		}
 	}
@@ -412,10 +412,10 @@ func ApplyUpdate(updateURL string) (map[string]any, error) {
 	// 2. Stage daemon executable
 	if daemonExe != "" {
 		targetURL := daemonURL
-		mirrorName := "unjessd.exe"
+		mirrorName := "panjd.exe"
 		if targetURL == "" {
 			targetURL = downloadURL
-			mirrorName = "Unjess.exe"
+			mirrorName = "Panj.exe"
 		}
 		if targetURL != "" {
 			if err := stageBinary(targetURL, daemonExe, mirrorName); err == nil {
@@ -424,26 +424,18 @@ func ApplyUpdate(updateURL string) (map[string]any, error) {
 		}
 	}
 
-	// 3. Ensure sibling daemon & CLI are staged next to desktop executable
-	// This permanently eliminates runtime dropper extraction for existing users upgrading via auto-update.
+	// 3. Ensure sibling daemon & WebView2Loader.dll are staged next to desktop executable
 	if desktopExe != "" {
 		desktopDir := filepath.Dir(desktopExe)
 		if daemonURL != "" {
-			siblingDaemon := filepath.Join(desktopDir, "unjessd.exe")
+			siblingDaemon := filepath.Join(desktopDir, "panjd.exe")
 			if filepath.Clean(siblingDaemon) != filepath.Clean(daemonExe) {
-				_ = stageBinary(daemonURL, siblingDaemon, "unjessd.exe")
-			}
-			siblingCli := filepath.Join(desktopDir, "unjess-cli.exe")
-			if filepath.Clean(siblingCli) != filepath.Clean(daemonExe) {
-				cliURL := strings.Replace(daemonURL, "unjessd.exe", "unjess-cli.exe", 1)
-				if cliURL != daemonURL && cliURL != "" {
-					_ = stageBinary(cliURL, siblingCli, "unjess-cli.exe")
-				}
+				_ = stageBinary(daemonURL, siblingDaemon, "panjd.exe")
 			}
 			siblingWebView2 := filepath.Join(desktopDir, "WebView2Loader.dll")
 			wv2URL, _ := info["webview2_loader_url"].(string)
 			if wv2URL == "" {
-				wv2URL = strings.Replace(daemonURL, "unjessd.exe", "WebView2Loader.dll", 1)
+				wv2URL = strings.Replace(daemonURL, "panjd.exe", "WebView2Loader.dll", 1)
 			}
 			if wv2URL != daemonURL && wv2URL != "" {
 				_ = stageBinary(wv2URL, siblingWebView2, "WebView2Loader.dll")
@@ -458,7 +450,7 @@ func ApplyUpdate(updateURL string) (map[string]any, error) {
 			fallbackURL = installerURL
 		}
 		if daemonExe != "" && fallbackURL != "" {
-			if err := stageBinary(fallbackURL, daemonExe, "Unjess.exe"); err != nil {
+			if err := stageBinary(fallbackURL, daemonExe, "Panj.exe"); err != nil {
 				return nil, fmt.Errorf("failed to stage update: %w", err)
 			}
 			updatedAny = true
@@ -478,7 +470,7 @@ func ApplyUpdate(updateURL string) (map[string]any, error) {
 		"updated_to":      latestVersion,
 		"restarting":      true,
 		"target_exe":      restartExe,
-		"message":         fmt.Sprintf("Update v%s applied successfully. Restarting Unjess...", latestVersion),
+		"message":         fmt.Sprintf("Update v%s applied successfully. Restarting Panj...", latestVersion),
 	}, nil
 }
 
@@ -498,12 +490,12 @@ func ApplyUpdateToTarget(updateURL string, targetExe string) (map[string]any, er
 		downloadURL, _ = info["installer_url"].(string)
 	}
 
-	if err := stageBinary(downloadURL, targetExe, "Unjess.exe"); err != nil {
+	if err := stageBinary(downloadURL, targetExe, "Panj.exe"); err != nil {
 		if !info["update_available"].(bool) {
 			return map[string]any{
 				"status":          "ok",
 				"updated_to":      CurrentVersion,
-				"message":         "Unjess is already up to date.",
+				"message":         "Panj is already up to date.",
 				"current_version": CurrentVersion,
 			}, nil
 		}
@@ -515,7 +507,7 @@ func ApplyUpdateToTarget(updateURL string, targetExe string) (map[string]any, er
 		"updated_to": latestVersion,
 		"restarting": false,
 		"target_exe": targetExe,
-		"message":    "Update downloaded and staged. Restart Unjess to complete.",
+		"message":    "Update downloaded and staged. Restart Panj to complete.",
 	}, nil
 }
 

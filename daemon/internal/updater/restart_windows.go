@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// FindDesktopExecutable locates the running or installed Unjess.exe desktop application.
+// FindDesktopExecutable locates the running or installed Panj.exe desktop application.
 func FindDesktopExecutable() string {
 	updaterMu.RLock()
 	parent := parentDesktopExe
@@ -22,9 +22,9 @@ func FindDesktopExecutable() string {
 		return parent
 	}
 
-	// 1. Check if Unjess is running via PowerShell query
+	// 1. Check if Panj is running via PowerShell query
 	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command",
-		"(Get-Process -Name Unjess, unjess-desktop -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -First 1)")
+		"(Get-Process -Name Panj, panj-desktop -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -First 1)")
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
@@ -36,9 +36,9 @@ func FindDesktopExecutable() string {
 		}
 	}
 
-	// 2. Check standard install location: %LOCALAPPDATA%\Programs\Unjess\Unjess.exe
+	// 2. Check standard install location: %LOCALAPPDATA%\Programs\Panj\Panj.exe
 	if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
-		installed := filepath.Join(localAppData, "Programs", "Unjess", "Unjess.exe")
+		installed := filepath.Join(localAppData, "Programs", "Panj", "Panj.exe")
 		if fileExists(installed) {
 			return installed
 		}
@@ -48,10 +48,10 @@ func FindDesktopExecutable() string {
 	if daemonExe, err := os.Executable(); err == nil {
 		dir := filepath.Dir(daemonExe)
 		candidates := []string{
-			filepath.Join(dir, "Unjess.exe"),
-			filepath.Join(dir, "unjess-desktop.exe"),
-			filepath.Join(dir, "..", "Unjess.exe"),
-			filepath.Join(dir, "..", "dist", "Unjess.exe"),
+			filepath.Join(dir, "Panj.exe"),
+			filepath.Join(dir, "panj-desktop.exe"),
+			filepath.Join(dir, "..", "Panj.exe"),
+			filepath.Join(dir, "..", "dist", "Panj.exe"),
 		}
 		for _, c := range candidates {
 			if fileExists(c) {
@@ -63,7 +63,7 @@ func FindDesktopExecutable() string {
 	return ""
 }
 
-// RestartProcess initiates a clean, detached restart of Unjess on Windows.
+// RestartProcess initiates a clean, detached restart of Panj on Windows.
 func RestartProcess(targetExe string) error {
 	if strings.TrimSpace(targetExe) == "" {
 		return fmt.Errorf("targetExe is empty")
@@ -73,10 +73,10 @@ func RestartProcess(targetExe string) error {
 	currentPID := os.Getpid()
 	workDir := filepath.Dir(cleanTarget)
 
-	// PowerShell helper: sleeps 600ms, stops running Unjess/unjessd instances, and launches targetExe
+	// PowerShell helper: sleeps 600ms, stops running Panj/panjd instances, and launches targetExe
 	psScript := fmt.Sprintf(
 		`Start-Sleep -Milliseconds 600; `+
-			`Get-Process -Name Unjess, unjess-desktop, unjessd -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne %d } | Stop-Process -Force -ErrorAction SilentlyContinue; `+
+			`Get-Process -Name Panj, panj-desktop, panjd -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne %d } | Stop-Process -Force -ErrorAction SilentlyContinue; `+
 			`Start-Process -FilePath '%s' -WorkingDirectory '%s'; `+
 			`Stop-Process -Id %d -Force -ErrorAction SilentlyContinue`,
 		currentPID, cleanTarget, workDir, currentPID,

@@ -25,7 +25,7 @@
 
 - Zgodnja različica (`v0.1.0`), trenutno zgrajena in preizkušena samo na Windows.
 - Iz družine Micka (CJVT UL) je na voljo **Cvetka** prek `llama.cpp`; ostali modeli (Zofka, Trezika, Gizela) še niso izdani.
-- Namestitveni program (*installer*) in terminalski CLI/TUI še nista vključena; aplikacija se trenutno gradi iz izvorne kode.
+- Namestitveni program (*installer*) in terminalski CLI/TUI še nista vključena; za Windows je na voljo prenosljivi ZIP paket na strani [Releases](https://github.com/Bexx1107/Panj/releases/latest).
 
 ## Struktura repozitorija
 
@@ -39,6 +39,10 @@ panj/
 │   └── matte-material/       # Osnovni gradniki videza (styles.css)
 └── build.ps1                 # Skripta za gradnjo dist/Panj.exe in dist/panjd.exe
 ```
+
+## Prenos (Windows)
+
+Najnovejšo različico za Windows (`Panj-v0.1.0-win64.zip`) prenesi s strani [GitHub Releases](https://github.com/Bexx1107/Panj/releases/latest), razpakiraj mapo in zaženi `Panj.exe`.
 
 ## Gradnja iz izvorne kode (Windows)
 
