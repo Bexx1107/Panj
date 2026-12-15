@@ -2,6 +2,7 @@ package agent
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -249,5 +250,77 @@ func TestContextUsage_Analysis(t *testing.T) {
 		if c > 127 && c != '-' && c != '|' && c != '\n' && c != '\r' && c != '%' {
 			t.Errorf("found non-ascii character in context markdown report: %q", c)
 		}
+	}
+}
+
+func TestCompactionBudgetsForLimit_SmallProbedWindows(t *testing.T) {
+	b8k, s1_8k, s2_8k := computeCompactionBudgetsForLimit("llama3.2:latest", 8192, 0)
+	if b8k != 5324 || b8k >= 8192 {
+		t.Errorf("expected 8k probed autoCompactTokens=5324, got %d", b8k)
+	}
+	if s1_8k < 8000 || s2_8k < 12000 {
+		t.Errorf("expected scaled pruning thresholds >= 8k/12k, got %d/%d", s1_8k, s2_8k)
+	}
+
+	b16k, _, _ := computeCompactionBudgetsForLimit("llama3.2:latest", 16384, 0)
+	if b16k != 10649 || b16k >= 16384 {
+		t.Errorf("expected 16k probed autoCompactTokens=10649, got %d", b16k)
+	}
+
+	bDs8k, _, _ := computeCompactionBudgetsForLimit("deepseek-v4.1-flash:local", 8192, 0)
+	if bDs8k != 5324 || bDs8k >= 8192 {
+		t.Errorf("expected deepseek on 8k probed limit to cap at 5324, got %d", bDs8k)
+	}
+
+	if b32k, _, _ := computeCompactionBudgets("llama3.2:latest", 0); b32k != 21299 {
+		t.Errorf("expected default 32k budget 21299, got %d", b32k)
+	}
+	if b200k, _, _ := computeCompactionBudgets("claude-sonnet-4-6", 0); b200k != 130000 {
+		t.Errorf("expected 200k budget 130000, got %d", b200k)
+	}
+	if b1m, _, _ := computeCompactionBudgets("gemini-3.1-pro", 0); b1m != 250000 {
+		t.Errorf("expected 1M capped budget 250000, got %d", b1m)
+	}
+}
+
+func TestContextUsage_DropsAfterCompaction(t *testing.T) {
+	tempDir := t.TempDir()
+	t.Setenv("PANJ_STATE_PATH", filepath.Join(tempDir, "harness_state.json"))
+	t.Setenv("PANJ_USAGE_LEDGER_PATH", filepath.Join(tempDir, "usage_ledger.json"))
+
+	hm := NewHarnessManager(&config.Settings{
+		Model:    "claude-sonnet-3-5",
+		Provider: "anthropic",
+	})
+	convRes := hm.CreateConversation(t.TempDir(), "claude-sonnet-3-5", "Compact Usage Check")
+	convID := convRes["conversation"].(map[string]any)["id"].(string)
+
+	bigText := strings.Repeat("tokenpayload ", 2000)
+	hm.mu.Lock()
+	conv := hm.findConversationLocked(convID)
+	conv["turns"] = []any{
+		map[string]any{"role": "user", "text": bigText},
+		map[string]any{"role": "agent", "text": bigText, "last_prompt_tokens": 90000, "tokens_out": 500},
+		map[string]any{"role": "user", "text": "Nadaljuj"},
+		map[string]any{"role": "agent", "text": "Kratek odgovor."},
+	}
+	hm.mu.Unlock()
+
+	before := hm.GetContextUsageWithModel(convID, "claude-sonnet-3-5")
+	if beforeTot, _ := before["total_context_tokens"].(int); beforeTot < 90000 {
+		t.Fatalf("expected pre-compaction total >= 90000 (measured), got %d", beforeTot)
+	}
+
+	if _, err := hm.CompactConversation(convID); err != nil {
+		t.Fatalf("CompactConversation failed: %v", err)
+	}
+
+	after := hm.GetContextUsageWithModel(convID, "claude-sonnet-3-5")
+	afterTot, _ := after["total_context_tokens"].(int)
+	if afterTot >= 90000 {
+		t.Fatalf("expected post-compaction total_context_tokens to drop well below 90000, got %d", afterTot)
+	}
+	if measured, _ := after["measured"].(bool); measured {
+		t.Errorf("expected stale pre-compaction last_prompt_tokens not to mark post-compaction usage as measured")
 	}
 }

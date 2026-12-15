@@ -372,6 +372,8 @@
             if (wasActive) state.activeId = c.id;
           }
           if (res.conversation.title) c.title = res.conversation.title;
+          const srvCompact = Number(res.conversation.compacted_up_to || 0);
+          if (srvCompact > 0) c.compactAt = Math.min(srvCompact, c.messages.length);
         }
       }
 
@@ -593,6 +595,11 @@
     refreshContext(activeConv());
   };
 
+  const syncCompaction = async (enabled) => {
+    if (!daemonOnline) return;
+    await req('PUT', '/api/config', { enable_compaction: !!enabled }).catch(() => {});
+  };
+
   const saveSettings = async (next, prev) => {
     if (!daemonOnline) return;
     await req('PUT', '/api/config', P.bridge.uiSettingsToDaemon(next));
@@ -702,7 +709,7 @@
   P.api = {
     isOnline, bootstrap, runAgent, stopReply, runCommand, resolveApproval,
     playDone, clearTimers, testConnection, fetchModels,
-    saveSettings, syncMode, syncProvider,
+    saveSettings, syncMode, syncProvider, syncCompaction,
     browseFolder, addProject, renameProject, removeProject, loadProjectFiles, readProjectFile,
     renameConv, deleteConv, compactConv, undoTurn, refreshContext, fetchUsage, clearUsage, checkUpdates,
   };

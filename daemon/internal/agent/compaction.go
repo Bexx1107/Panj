@@ -112,9 +112,26 @@ func buildWarmPrefixCompactionRequest(baseOpts llm.ChatOptions) llm.ChatOptions 
 // computeCompactionBudgets calculates model-aware intra-turn pruning thresholds (in chars)
 // and full auto-compaction trigger ceiling (in tokens, capped to prevent context rot on 1M+ windows).
 func computeCompactionBudgets(model string, contextOverride int) (autoCompactTokens int, stage1Chars int, stage2Chars int) {
-	limit := GetModelContextLimit(model, contextOverride)
+	return computeCompactionBudgetsForLimit(model, 0, contextOverride)
+}
+
+// computeCompactionBudgetsForLimit calculates compaction budgets from a resolved (possibly live-probed)
+// context window limit, falling back to static model tables when limit <= 0.
+func computeCompactionBudgetsForLimit(model string, limit int, contextOverride int) (autoCompactTokens int, stage1Chars int, stage2Chars int) {
+	if limit <= 0 {
+		limit = GetModelContextLimit(model, contextOverride)
+	}
 	if limit <= 0 {
 		limit = 32768
+	}
+
+	floorBudget := 16000
+	s1Floor := 100000
+	s2Floor := 160000
+	if limit < 32768 {
+		floorBudget = 2048
+		s1Floor = 8000
+		s2Floor = 12000
 	}
 
 	lower := strings.ToLower(model)
@@ -123,13 +140,22 @@ func computeCompactionBudgets(model string, contextOverride int) (autoCompactTok
 	// Compact & prune aggressively earlier so it stays sharp and reliable.
 	if strings.Contains(lower, "deepseek-v4.1-flash") || strings.Contains(lower, "dsflash") {
 		autoCompactTokens = 110000
-		if contextOverride > 0 {
-			if ov := int(float64(limit) * 0.65); ov < autoCompactTokens {
-				autoCompactTokens = ov
-			}
+		if ov := int(float64(limit) * 0.65); ov < autoCompactTokens {
+			autoCompactTokens = ov
 		}
-		if autoCompactTokens < 16000 {
-			autoCompactTokens = 16000
+		if autoCompactTokens < floorBudget {
+			autoCompactTokens = floorBudget
+		}
+		if limit < 32768 {
+			s1 := int(float64(limit) * 4.0 * 0.30)
+			if s1 < s1Floor {
+				s1 = s1Floor
+			}
+			s2 := int(float64(limit) * 4.0 * 0.45)
+			if s2 < s2Floor {
+				s2 = s2Floor
+			}
+			return autoCompactTokens, s1, s2
 		}
 		return autoCompactTokens, 200000, 320000
 	}
@@ -138,23 +164,23 @@ func computeCompactionBudgets(model string, contextOverride int) (autoCompactTok
 	if autoCompactTokens > 250000 {
 		autoCompactTokens = 250000
 	}
-	if autoCompactTokens < 16000 {
-		autoCompactTokens = 16000
+	if autoCompactTokens < floorBudget {
+		autoCompactTokens = floorBudget
 	}
 
-	// Stage-1 tool pruning: ~30% of window (in chars, ~4 chars/token), clamped [100k, 400k]
+	// Stage-1 tool pruning: ~30% of window (in chars, ~4 chars/token)
 	stage1Chars = int(float64(limit) * 4.0 * 0.30)
-	if stage1Chars < 100000 {
-		stage1Chars = 100000
+	if stage1Chars < s1Floor {
+		stage1Chars = s1Floor
 	}
 	if stage1Chars > 400000 {
 		stage1Chars = 400000
 	}
 
-	// Stage-2 fallback pruning: ~45% of window (in chars, ~4 chars/token), clamped [160k, 600k]
+	// Stage-2 fallback pruning: ~45% of window (in chars, ~4 chars/token)
 	stage2Chars = int(float64(limit) * 4.0 * 0.45)
-	if stage2Chars < 160000 {
-		stage2Chars = 160000
+	if stage2Chars < s2Floor {
+		stage2Chars = s2Floor
 	}
 	if stage2Chars > 600000 {
 		stage2Chars = 600000

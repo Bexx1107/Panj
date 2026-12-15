@@ -296,7 +296,9 @@
       dom.thread.innerHTML = c.messages.map((m, i) => {
         const note = c.compactAt && i === c.compactAt ? '<div class="compact-note">Starejši del pogovora je strnjen v povzetek</div>' : '';
         return note + (m.role === 'user' ? userHtml(m, i, c) : agentHtml(m, i, c));
-      }).join('');
+      }).join('') + (c.compactAt && c.compactAt >= c.messages.length && c.messages.length > 0
+        ? '<div class="compact-note">Starejši del pogovora je strnjen v povzetek</div>'
+        : '');
       const ed = $('#edit-msg-input');
       if (ed) {
         ed.focus();

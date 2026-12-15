@@ -160,6 +160,7 @@ func (hm *HarnessManager) ClearConversation(convID string) map[string]any {
 				cm["messages"] = make([]any, 0)
 				delete(cm, "compacted_summary")
 				delete(cm, "compacted_up_to")
+				delete(cm, "compacted_turn_count")
 				delete(cm, "compacted_at")
 				cm["updated_at"] = time.Now().Unix()
 				break
@@ -551,6 +552,7 @@ func (hm *HarnessManager) CompactConversation(convID string) (map[string]any, er
 	// Store the compacted LLM context checkpoint separately so buildConversationHistoryMessages stays lean.
 	targetConv["compacted_summary"] = summaryText
 	targetConv["compacted_up_to"] = cutoff
+	targetConv["compacted_turn_count"] = len(turns)
 	targetConv["compacted_at"] = time.Now().Unix()
 	targetConv["updated_at"] = time.Now().Unix()
 
@@ -784,6 +786,7 @@ func (hm *HarnessManager) UndoToTurn(convID string, turnID string, turnIndex int
 	if compactedUpTo > cutoffIdx {
 		delete(conv, "compacted_summary")
 		delete(conv, "compacted_up_to")
+		delete(conv, "compacted_turn_count")
 		delete(conv, "compacted_at")
 	}
 

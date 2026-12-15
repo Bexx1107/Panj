@@ -75,18 +75,23 @@
       toast('Pogovor je prekratek za strnjevanje.');
       return;
     }
+    let compactedAt = c.messages.length - 1;
     if (P.api.isOnline() && c.serverId) {
       try {
-        await P.api.compactConv(c);
+        const res = await P.api.compactConv(c);
+        const srvCompact = Number(res?.conversation?.compacted_up_to || 0);
+        if (srvCompact > 0) compactedAt = Math.min(srvCompact, c.messages.length);
       } catch (err) {
         toast(`Strnjevanje ni uspelo: ${err.message}`);
         return;
       }
     }
-    c.compactAt = c.messages.length - 1;
+    c.compactAt = compactedAt;
+    c.contextUsage = null;
     save();
     P.thread.renderMain();
     P.thread.scrollBottom();
+    if (P.api.isOnline()) await P.api.refreshContext(c);
     toast('Starejši del pogovora je strnjen.');
   };
 

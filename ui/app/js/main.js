@@ -255,6 +255,7 @@
         state.settings.compaction = !state.settings.compaction;
         save();
         P.composer.renderCtxPop();
+        P.api.syncCompaction(state.settings.compaction);
         return true;
       case 'compact-now': closePops(); P.composer.compactNow(); return true;
 

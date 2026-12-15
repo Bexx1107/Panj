@@ -300,7 +300,54 @@ func (hm *HarnessManager) RunAgentTurn(ctx context.Context, req ChatTurnRequest)
 		enableCompaction = hm.settings.EnableCompaction
 		ctxOverride = hm.settings.ContextWindowOverride
 	}
-	autoCompactTokens, stage1Chars, stage2Chars := computeCompactionBudgets(model, ctxOverride)
+	initialModelLimit, _ := hm.ResolveModelContextLimit(provider, model, ctxOverride)
+	autoCompactTokens, stage1Chars, stage2Chars := computeCompactionBudgetsForLimit(model, initialModelLimit, ctxOverride)
+
+	if enableCompaction {
+		hm.mu.RLock()
+		cTurns, _ := conv["turns"].([]any)
+		cCompactedUpTo := getInt(conv, "compacted_up_to")
+		cCompactedTurnCount := getInt(conv, "compacted_turn_count")
+		if cCompactedTurnCount < 0 {
+			cCompactedTurnCount = 0
+		}
+		uncompactedNow := len(cTurns) - cCompactedUpTo
+		latestPostPrompt := 0
+		for idx := cCompactedTurnCount; idx < len(cTurns); idx++ {
+			if tm, ok := cTurns[idx].(map[string]any); ok {
+				if lp := getInt(tm, "last_prompt_tokens"); lp > 0 {
+					latestPostPrompt = lp
+				}
+			}
+		}
+		hm.mu.RUnlock()
+
+		if uncompactedNow > 3 {
+			estInitial := estimateMessagesTokens(systemPrompt, messages)
+			if latestPostPrompt > estInitial {
+				estInitial = latestPostPrompt
+			}
+			if estInitial >= autoCompactTokens {
+				if _, cErr := hm.CompactConversation(convID); cErr == nil {
+					hm.mu.RLock()
+					if refreshed := hm.findConversationLocked(convID); refreshed != nil {
+						conv = refreshed
+					}
+					hm.mu.RUnlock()
+					messages = buildConversationHistoryMessages(conv, effectivePrompt, llmImages, !useXMLToolHistory)
+					afterEst := estimateMessagesTokens(systemPrompt, messages)
+					hm.liveMu.Lock()
+					live.PlanningSteps = append(live.PlanningSteps, map[string]any{
+						"id":     "step_precompact_" + generateID(6),
+						"type":   "compaction",
+						"text":   fmt.Sprintf("Samodejno strnjen starejši pogovor (~%dk → ~%dk žetonov)", estInitial/1000, afterEst/1000),
+						"status": "completed",
+					})
+					hm.liveMu.Unlock()
+				}
+			}
+		}
+	}
 
 	var totalTokensIn, totalTokensOut int
 	var totalCacheReadTokens, totalCacheWriteTokens int
@@ -336,6 +383,7 @@ func (hm *HarnessManager) RunAgentTurn(ctx context.Context, req ChatTurnRequest)
 		if modelLimit <= 0 {
 			modelLimit = 200000
 		}
+		autoCompactTokens, stage1Chars, stage2Chars = computeCompactionBudgetsForLimit(model, modelLimit, ctxOverride)
 		if enableCompaction {
 			compactMessagesSmartlyWithThresholds(messages, stage1Chars, stage2Chars)
 

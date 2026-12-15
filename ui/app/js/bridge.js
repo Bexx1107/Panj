@@ -327,6 +327,7 @@
       if (termLines.length) terminal.push(...termLines);
     });
     const updSec = Number(conv?.updated_at || conv?.created_at || 0);
+    const compactedUpTo = Number(conv?.compacted_up_to || 0);
     return {
       id: conv.id,
       serverId: conv.id,
@@ -334,6 +335,7 @@
       workspace: ws,
       title: String(conv.title || 'Nov pogovor'),
       updated: updSec ? updSec * 1000 : Date.now(),
+      compactAt: compactedUpTo > 0 ? Math.min(compactedUpTo, messages.length) : 0,
       messages,
       changes,
       terminal,

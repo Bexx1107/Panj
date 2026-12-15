@@ -753,9 +753,25 @@ func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride 
 	var historyUserTokens, historyAgentTokens, historyToolsTokens int
 	var latestLastPrompt, latestOutTokens int
 	if targetConv != nil {
+		compactedUpTo := getInt(targetConv, "compacted_up_to")
+		compactedTurnCount := getInt(targetConv, "compacted_turn_count")
+		if compactedTurnCount < 0 {
+			compactedTurnCount = 0
+		}
 		if turns, ok := targetConv["turns"].([]any); ok {
-			for _, t := range turns {
-				tm, ok := t.(map[string]any)
+			if compactedUpTo < 0 {
+				compactedUpTo = 0
+			}
+			if compactedUpTo > len(turns) {
+				compactedUpTo = len(turns)
+			}
+			if compactedUpTo > 0 {
+				if summary, _ := targetConv["compacted_summary"].(string); summary != "" {
+					historyAgentTokens += len(summary) / 4
+				}
+			}
+			for idx := compactedUpTo; idx < len(turns); idx++ {
+				tm, ok := turns[idx].(map[string]any)
 				if !ok {
 					continue
 				}
@@ -768,9 +784,11 @@ func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride 
 				} else {
 					historyAgentTokens += (len(text) + len(thinking)) / 4
 					historyToolsTokens += extractTurnToolTokens(tm)
-					if lp := getInt(tm, "last_prompt_tokens"); lp > 0 {
-						latestLastPrompt = lp
-						latestOutTokens = getInt(tm, "tokens_out")
+					if idx >= compactedTurnCount {
+						if lp := getInt(tm, "last_prompt_tokens"); lp > 0 {
+							latestLastPrompt = lp
+							latestOutTokens = getInt(tm, "tokens_out")
+						}
 					}
 				}
 			}
@@ -846,10 +864,22 @@ func (hm *HarnessManager) GetContextUsageWithModel(convID string, modelOverride 
 
 		var cUser, cAgent, cTools int
 		var turnsCount int
+		cCompactedUpTo := getInt(cm, "compacted_up_to")
 		if turns, ok := cm["turns"].([]any); ok {
 			turnsCount = len(turns)
-			for _, t := range turns {
-				tm, ok := t.(map[string]any)
+			if cCompactedUpTo < 0 {
+				cCompactedUpTo = 0
+			}
+			if cCompactedUpTo > len(turns) {
+				cCompactedUpTo = len(turns)
+			}
+			if cCompactedUpTo > 0 {
+				if summary, _ := cm["compacted_summary"].(string); summary != "" {
+					cAgent += len(summary) / 4
+				}
+			}
+			for idx := cCompactedUpTo; idx < len(turns); idx++ {
+				tm, ok := turns[idx].(map[string]any)
 				if !ok {
 					continue
 				}
