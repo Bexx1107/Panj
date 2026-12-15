@@ -1,8 +1,12 @@
 *.exe
+*.dll
+*.pdb
 daemon/panjd
 daemon/panjd.exe
 dist/
 crates/panj-desktop/target/
 .panj/
+.env
+.env.*
 .DS_Store
 Thumbs.db

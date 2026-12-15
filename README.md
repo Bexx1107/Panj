@@ -1,41 +1,57 @@
-# Panj
+<p align="center">
+  <img src="assets/panj_icon.png" alt="Panj logo" width="84" />
+</p>
 
-Slovenski lokalni AI harness za družino modelov **Micka** (Cvetka, Zofka, Trezika, Gizela), ki jo razvija CJVT Univerze v Ljubljani.
+<h1 align="center">Panj</h1>
 
-> Status: faza dizajna. Najprej nastaja vmesnik (GUI), daemon pride potem in se zgleduje po Unjessu (Go daemon + Rust Wry desktop + Go CLI/TUI).
+<p align="center">
+  Slovenski namizni AI agent ter delovni prostor za pogovor in programiranje, zasnovan za lokalne modele (družina <strong>Micka / Cvetka</strong> prek <code>llama.cpp</code>), Ollama, LM Studio in oblačne API-je.
+</p>
 
-## Struktura
+<p align="center">
+  <img src="assets/screenshot.jpg" alt="Panj namizni vmesnik" width="900" />
+</p>
 
-```
+## Kaj vključuje (`v0.1.0`)
+
+- **Namizno okno in lokalni strežnik:** okno za Windows (`Panj.exe`, Rust + Wry/WebView2) ter lokalni strežnik Go (`panjd.exe` na `127.0.0.1:9758`).
+- **Podprti ponudniki modelov:** lokalni strežniki `llama.cpp` (GGUF + `mmproj` za slike), `Ollama` (lokalno ali v oblaku z API ključem) in `LM Studio`, ter `OpenAI`-združljivi API-ji, `Anthropic` in `Google Gemini`.
+- **Projektni način in hitri pogovori:** delo z lokalno mapo projekta (branje in urejanje datotek, pregled sprememb/diffov, drevo datotek, terminal z možnostjo potrjevanja ali samodejnega izvajanja ukazov) ter ločeni hitri pogovori brez projekta.
+- **Orodja in razširitve:** spletno iskanje, pregledovanje priloženih slik, lokalni spomin med sejami, podpora za strežnike MCP in uporabniške veščine (*skills*).
+- **Kontekst in poraba:** samodejno preverjanje velikosti kontekstnega okna pri lokalnih strežnikih, razčlenitev konteksta, spremljanje porabljenih žetonov ter ročno in samodejno strnjevanje pogovora.
+- **Slovenski vmesnik:** vmesnik v slovenščini, svetla in temna tema ter vgrajen slovenski črkovalnik (`sl-SI`).
+
+## Trenutno stanje in omejitve
+
+- Zgodnja različica (`v0.1.0`), trenutno zgrajena in preizkušena samo na Windows.
+- Iz družine Micka (CJVT UL) je na voljo **Cvetka** prek `llama.cpp`; ostali modeli (Zofka, Trezika, Gizela) še niso izdani.
+- Namestitveni program (*installer*) in terminalski CLI/TUI še nista vključena; aplikacija se trenutno gradi iz izvorne kode.
+
+## Struktura repozitorija
+
+```text
 panj/
-└── ui/
-    ├── matte-material/   # Pack 05 · Matte Grain Material (osnovni gradniki, nespremenjeni)
-    └── app/              # Panj vmesnik
-        ├── index.html
-        ├── css/          # theme, shell, thread, composer, inspector, overlays
-        └── js/           # data, icons, util, providers, state, api, layout, sidebar,
-                          # thread, inspector, composer, dialogs, settings, palette, main
+├── assets/                   # Ikona aplikacije in zaslonska slika
+├── crates/panj-desktop/      # Namizna lupina za Windows (Rust + Wry/WebView2)
+├── daemon/                   # Strežnik v Go (panjd): agent, orodja, LLM, MCP, API
+├── ui/
+│   ├── app/                  # Spletni vmesnik aplikacije (HTML, CSS, JS)
+│   └── matte-material/       # Osnovni gradniki videza (styles.css)
+└── build.ps1                 # Skripta za gradnjo dist/Panj.exe in dist/panjd.exe
 ```
 
-## Predogled
+## Gradnja iz izvorne kode (Windows)
 
-Odpri `ui/app/index.html` v brskalniku (Chrome / Edge).
+Zahteve: `Go 1.22+`, `Rust` (z MSVC orodji) in `Microsoft Edge WebView2 Runtime`.
 
-## Dizajnska pravila
+```powershell
+cd daemon
+go test ./internal/...
+cd ..
+.\build.ps1
+.\dist\Panj.exe
+```
 
-- Osnova je **Matte Grain Material** (zrnata matirana tekstura, robovi 5–6 px). Paket se ne spreminja, prilagoditve so v `ui/app/css/`.
-- Glavni poudarek je **med**: `#D99A1E` (svetla tema), `#F2C14E` (temna tema), tekst na medu je temen (`#1A1203`).
-- Panj se začuti, ne kriči: šesterokotnik samo pri logotipu, avatarjih modelov in indikatorju razmišljanja. Satovje je komaj vidno (pod 5 %) in samo na praznem zaslonu in v glavi stranske vrstice.
-- Rdeča barva je samo za brisanje, napake in odstranjene vrstice v diffu.
-- Vmesnik je samo v slovenščini.
+## Povezava z modelom
 
-## Modeli
-
-| Model | Vloga | Stanje |
-|---|---|---|
-| Cvetka R1 · 27B | Glavni model: besedilo, slike, OCR | Privzeta (llama.cpp, GGUF + mmproj) |
-| Zofka | Embeddingi in razvrščanje (RAG) | Še ni izdana |
-| Trezika | Usmerjanje in klicanje orodij | Še ni izdana |
-| Gizela | Raziskovanje, povezovanje virov | Še ni izdana |
-
-Ostali ponudniki (Ollama, LM Studio, OpenAI-združljivi, Anthropic, Gemini) so v nastavitvah, kot v Unjessu.
+Panj se privzeto poveže na lokalni `llama.cpp` strežnik na `http://127.0.0.1:8080`. V **Nastavitvah** (`Ctrl+,`) lahko kadar koli preklopiš na Ollama, LM Studio ali API ključ za zunanje ponudnike.
