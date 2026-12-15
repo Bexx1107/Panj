@@ -1,4 +1,4 @@
-// Package skills implements the Unjess Skills engine, discovery, frontmatter parsing,
+// Package skills implements the Panj Skills engine, discovery, frontmatter parsing,
 // and GitHub skill installer.
 package skills
 

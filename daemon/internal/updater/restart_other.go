@@ -15,7 +15,7 @@ func FindDesktopExecutable() string {
 	if parent != "" {
 		return parent
 	}
-	if p, err := exec.LookPath("unjess"); err == nil {
+	if p, err := exec.LookPath("panj"); err == nil {
 		return p
 	}
 	return ""

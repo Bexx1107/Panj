@@ -1,5 +1,5 @@
 // Package mcp implements Model Context Protocol (MCP) transport, client, server management,
-// and preset configurations for the Unjess daemon.
+// and configurations for the Panj daemon.
 package mcp
 
 import (

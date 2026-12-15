@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// toolAliasMap maps common tool names from DeepSeek/OpenAI/Claude training corpora to Unjess canonical tool names.
+// toolAliasMap maps common tool names from DeepSeek/OpenAI/Claude training corpora to Panj canonical tool names.
 var toolAliasMap = map[string]string{
 	"bash":                        "run_command",
 	"shell":                       "run_command",

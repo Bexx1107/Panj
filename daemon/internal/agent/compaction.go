@@ -3,9 +3,9 @@ package agent
 import (
 	"context"
 	"fmt"
+	"panj-daemon/internal/llm"
 	"strings"
 	"time"
-	"panj-daemon/internal/llm"
 )
 
 func compactOldToolOutput(toolName string, content string, maxLen int) string {

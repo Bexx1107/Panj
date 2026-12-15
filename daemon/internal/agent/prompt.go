@@ -4,15 +4,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
-	"regexp"
-	"runtime"
-	"strings"
 	"panj-daemon/internal/llm"
 	"panj-daemon/internal/mcp"
 	"panj-daemon/internal/tools"
 	"panj-daemon/internal/version"
 	"panj-daemon/internal/workspace"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
 )
 
 // SetPromptModifiers sets or toggles caveman and ponytail prompt modifiers.

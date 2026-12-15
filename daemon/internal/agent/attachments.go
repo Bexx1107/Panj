@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"panj-daemon/internal/llm"
+	"panj-daemon/internal/workspace"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
-	"panj-daemon/internal/llm"
-	"panj-daemon/internal/workspace"
 )
 
 func resolveMentions(wsPath, prompt string) string {

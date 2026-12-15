@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
-	"sort"
-	"strings"
 	"panj-daemon/internal/codeintel"
 	"panj-daemon/internal/mcp"
 	"panj-daemon/internal/workspace"
+	"path/filepath"
+	"sort"
+	"strings"
 )
 
 func (t *ToolExecutor) executeMCPStatus(args map[string]any) (string, bool) {

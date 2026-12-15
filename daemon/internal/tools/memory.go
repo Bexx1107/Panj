@@ -2,8 +2,8 @@ package tools
 
 import (
 	"fmt"
-	"strings"
 	"panj-daemon/internal/memory"
+	"strings"
 )
 
 // executeMemorySave saves or updates a cross-session memory in ~/.panj/memory/memories.json.

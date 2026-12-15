@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"panj-daemon/internal/tools"
+	"panj-daemon/internal/workspace"
 	"path/filepath"
 	"strings"
 	"time"
-	"panj-daemon/internal/tools"
-	"panj-daemon/internal/workspace"
 )
 
 // CreateConversation creates a new conversation and prepends it to the list.
@@ -491,7 +491,7 @@ func (hm *HarnessManager) CompactConversation(convID string) (map[string]any, er
 	if len(techConcepts) > 0 {
 		summaryBuilder.WriteString(strings.Join(techConcepts, "\n") + "\n\n")
 	} else {
-		summaryBuilder.WriteString("- Unjess autonomous workspace session\n\n")
+		summaryBuilder.WriteString("- Panj autonomous workspace session\n\n")
 	}
 
 	summaryBuilder.WriteString("### 3. Files and Code Sections Examined or Modified\n")

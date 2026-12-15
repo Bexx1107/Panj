@@ -265,7 +265,7 @@ func BrowseNativeFolder() (string, error) {
 		`$top = New-Object System.Windows.Forms.Form; ` +
 		`$top.TopMost = $true; ` +
 		`$f = New-Object System.Windows.Forms.FolderBrowserDialog; ` +
-		`$f.Description = 'Select Workspace Folder for Unjess'; ` +
+		`$f.Description = 'Select Workspace Folder for Panj'; ` +
 		`$f.ShowNewFolderButton = $true; ` +
 		`if ($f.ShowDialog($top) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.SelectedPath }`
 

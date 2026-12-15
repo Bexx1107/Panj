@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
-	"strings"
 	"panj-daemon/internal/codeintel"
+	"strings"
 )
 
 func (t *ToolExecutor) executeGitStatus() (string, bool) {

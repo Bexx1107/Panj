@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"panj-daemon/internal/tools"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"panj-daemon/internal/tools"
 )
 
 // firstNonEmptyLine returns the first non-empty trimmed line from s.

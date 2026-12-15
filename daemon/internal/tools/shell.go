@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"panj-daemon/internal/workspace"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -14,7 +15,6 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf16"
-	"panj-daemon/internal/workspace"
 )
 
 // findGitBash looks for a usable Git Bash binary on Windows.

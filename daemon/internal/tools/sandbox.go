@@ -4,45 +4,45 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"panj-daemon/internal/workspace"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
-	"panj-daemon/internal/workspace"
 )
 
 func checkCommandSandbox(command, workspaceRoot string) error {
 	cmdLower := strings.ToLower(command)
 
-	// Block direct references to sensitive Unjess harness files
+	// Block direct references to sensitive Panj harness files
 	for _, sensitive := range []string{".session_secret", "keys.yaml", "harness_state.json", "panj.log"} {
 		if strings.Contains(cmdLower, sensitive) {
-			return fmt.Errorf("access denied: shell command attempts to access protected Unjess secret/state file (%s) outside workspace sandbox", sensitive)
+			return fmt.Errorf("access denied: shell command attempts to access protected Panj secret/state file (%s) outside workspace sandbox", sensitive)
 		}
 	}
 
 	// Block .panj/mcp.json and .. traversal to mcp.json
 	if strings.Contains(cmdLower, "mcp.json") {
 		if strings.Contains(cmdLower, ".panj/mcp.json") || strings.Contains(cmdLower, `.panj\mcp.json`) || strings.Contains(cmdLower, "..") {
-			return fmt.Errorf("access denied: shell command attempts to access protected Unjess mcp.json configuration outside workspace sandbox (%s)", workspaceRoot)
+			return fmt.Errorf("access denied: shell command attempts to access protected Panj mcp.json configuration outside workspace sandbox (%s)", workspaceRoot)
 		}
 		wsMcp := filepath.Join(workspaceRoot, "mcp.json")
 		if _, err := os.Stat(wsMcp); os.IsNotExist(err) {
-			return fmt.Errorf("access denied: shell command attempts to access protected Unjess mcp.json configuration outside workspace sandbox (%s)", workspaceRoot)
+			return fmt.Errorf("access denied: shell command attempts to access protected Panj mcp.json configuration outside workspace sandbox (%s)", workspaceRoot)
 		}
 	}
 
 	// Block config.yaml if escaping into ~/.panj or via directory traversal
 	if strings.Contains(cmdLower, "config.yaml") {
 		if strings.Contains(cmdLower, ".panj/config.yaml") || strings.Contains(cmdLower, `.panj\config.yaml`) || strings.Contains(cmdLower, "..") {
-			return fmt.Errorf("access denied: shell command attempts to access protected Unjess harness configuration file (config.yaml)")
+			return fmt.Errorf("access denied: shell command attempts to access protected Panj harness configuration file (config.yaml)")
 		}
 	}
 
 	// If cmdLower contains .panj, allow references that explicitly point into .panj/workspaces or .panj/skills
 	if strings.Contains(cmdLower, ".panj") {
 		if strings.Contains(cmdLower, "..") {
-			return fmt.Errorf("access denied: shell command attempts to access protected Unjess harness directory (~/.panj) outside the workspace sandbox (%s)", workspaceRoot)
+			return fmt.Errorf("access denied: shell command attempts to access protected Panj harness directory (~/.panj) outside the workspace sandbox (%s)", workspaceRoot)
 		}
 
 		idx := 0
@@ -56,7 +56,7 @@ func checkCommandSandbox(command, workspaceRoot string) error {
 			remSlash := strings.TrimLeft(rem, `/\`)
 			allowedSubdir := strings.HasPrefix(remSlash, "workspaces") || strings.HasPrefix(remSlash, "skills") || strings.HasPrefix(remSlash, "logs")
 			if !allowedSubdir {
-				return fmt.Errorf("access denied: shell command attempts to access protected Unjess harness directory (~/.panj) outside the workspace sandbox (%s)", workspaceRoot)
+				return fmt.Errorf("access denied: shell command attempts to access protected Panj harness directory (~/.panj) outside the workspace sandbox (%s)", workspaceRoot)
 			}
 			if strings.HasPrefix(remSlash, "skills") {
 				if strings.Contains(cmdLower, "rm ") || strings.Contains(cmdLower, "remove-item") || strings.Contains(cmdLower, "rmdir") {

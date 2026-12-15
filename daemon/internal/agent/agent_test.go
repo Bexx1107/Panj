@@ -2289,6 +2289,3 @@ func TestFreehandModeToolsAndResourceMeter(t *testing.T) {
 		t.Fatalf("unexpected live resource meter format: %s", meter)
 	}
 }
-
-
-

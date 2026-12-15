@@ -7,13 +7,13 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"panj-daemon/internal/codeintel"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"sort"
 	"strings"
 	"time"
-	"panj-daemon/internal/codeintel"
 )
 
 func (t *ToolExecutor) executeReadFile(args map[string]any) (string, bool) {

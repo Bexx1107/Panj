@@ -137,7 +137,6 @@ var CloudProviderModels = map[string][]map[string]any{
 }
 
 // DiscoverModels fetches models dynamically from Ollama and appends cloud models for configured providers.
-// Replicates _make_studio_get_models_handler from src/unjess/api/routes.py.
 func DiscoverModels(s *Settings, overrideOllamaURL string, overrideOllamaKey string) map[string]any {
 	if s == nil {
 		s = LoadConfig()
@@ -669,8 +668,7 @@ func DiscoverModels(s *Settings, overrideOllamaURL string, overrideOllamaKey str
 	}
 }
 
-// GetNetworkInfo detects the LAN IP and generates a QR code for mobile companion connection.
-// Replicates _make_network_info_handler in src/unjess/api/routes.py.
+// GetNetworkInfo detects the LAN IP and returns network info for local/companion access.
 func GetNetworkInfo(s *Settings, port int) map[string]any {
 	if s == nil {
 		s = LoadConfig()

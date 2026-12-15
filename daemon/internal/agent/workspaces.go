@@ -3,9 +3,9 @@ package agent
 import (
 	"fmt"
 	"os"
+	"panj-daemon/internal/workspace"
 	"path/filepath"
 	"strings"
-	"panj-daemon/internal/workspace"
 )
 
 // PruneMissingWorkspaces removes workspaces whose directories no longer exist on disk
@@ -315,7 +315,7 @@ func (hm *HarnessManager) findWorkspaceLocked(target string) map[string]any {
 	return nil
 }
 
-// RenameWorkspace updates ONLY the display name of a project in Unjess without renaming its directory on disk.
+// RenameWorkspace updates ONLY the display name of a project in Panj without renaming its directory on disk.
 func (hm *HarnessManager) RenameWorkspace(target, newName string) (map[string]any, error) {
 	trimmed := strings.TrimSpace(newName)
 	if trimmed == "" {

@@ -82,7 +82,7 @@ func InstallFromGitHub(repoURL string) (map[string]any, error) {
 
 	// Full-Directory Multi-File Package Clone (preserving scripts/, reference/, data/, agents/)
 	gitURL := fmt.Sprintf("https://github.com/%s/%s.git", owner, repo)
-	tempCloneDir, errClone := os.MkdirTemp("", "unjess-skill-clone-*")
+	tempCloneDir, errClone := os.MkdirTemp("", "panj-skill-clone-*")
 	if errClone == nil {
 		defer os.RemoveAll(tempCloneDir)
 		var cloneCmd *exec.Cmd
@@ -285,7 +285,7 @@ func InstallFromGitHub(repoURL string) (map[string]any, error) {
 		// If unauthenticated HTTP returned nothing (e.g. private GitHub repo), try authenticated gh CLI
 		if strings.TrimSpace(readmeText) == "" {
 			if ghBin, lookErr := exec.LookPath("gh"); lookErr == nil && ghBin != "" {
-				tmpClone, tmpErr := os.MkdirTemp("", "unjess-gh-skill-*")
+				tmpClone, tmpErr := os.MkdirTemp("", "panj-gh-skill-*")
 				if tmpErr == nil {
 					defer os.RemoveAll(tmpClone)
 					cloneCmd := exec.Command(ghBin, "repo", "clone", fmt.Sprintf("%s/%s", owner, repo), tmpClone, "--", "--depth", "1")

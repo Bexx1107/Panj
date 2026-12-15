@@ -181,13 +181,13 @@ func TestApplySettingsUpdate(t *testing.T) {
 	s := NewDefaultSettings()
 
 	body := map[string]any{
-		"default_model":        "gpt-4o",
-		"provider":             "openai",
-		"openai_api_key":       "sk-new-openai",
-		"max_iterations":       150,
-		"planning_mode":        "on",
-		"show_diffs":           false,
-		"accent_color":         "#10b981",
+		"default_model":            "gpt-4o",
+		"provider":                 "openai",
+		"openai_api_key":           "sk-new-openai",
+		"max_iterations":           150,
+		"planning_mode":            "on",
+		"show_diffs":               false,
+		"accent_color":             "#10b981",
 		"fallback_chain":           "openai/gpt-4o,groq/llama-3.3-70b",
 		"starred_models":           []any{"floyo::claude-sonnet-4-5", "deepseek::deepseek-reasoner", "floyo::claude-sonnet-4-5"},
 		"ignore_patterns":          ".git\nnode_modules\ncustom_dir",
