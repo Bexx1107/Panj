@@ -31,22 +31,24 @@
 
 ```text
 panj/
+├── .github/workflows/        # CI testi in samodejna izdaja za Windows
 ├── assets/                   # Ikona aplikacije in zaslonska slika
 ├── crates/panj-desktop/      # Namizna lupina za Windows (Rust + Wry/WebView2)
 ├── daemon/                   # Strežnik v Go (panjd): agent, orodja, LLM, MCP, API
 ├── ui/
 │   ├── app/                  # Spletni vmesnik aplikacije (HTML, CSS, JS)
 │   └── matte-material/       # Osnovni gradniki videza (styles.css)
-└── build.ps1                 # Skripta za gradnjo dist/Panj.exe in dist/panjd.exe
+├── build.ps1                 # Skripta za gradnjo dist/Panj.exe in dist/panjd.exe
+└── version.json              # Manifest za preverjanje posodobitev
 ```
 
 ## Prenos (Windows)
 
-Najnovejšo različico za Windows (`Panj-v0.1.0-win64.zip`) prenesi s strani [GitHub Releases](https://github.com/Bexx1107/Panj/releases/latest), razpakiraj mapo in zaženi `Panj.exe`.
+Najnovejšo različico za Windows (`Panj-v0.1.0-win64.zip`, skupaj s `SHA256SUMS.txt`) prenesi s strani [GitHub Releases](https://github.com/Bexx1107/Panj/releases/latest), razpakiraj mapo in zaženi `Panj.exe`.
 
 ## Gradnja iz izvorne kode (Windows)
 
-Zahteve: `Go 1.22+`, `Rust` (z MSVC orodji) in `Microsoft Edge WebView2 Runtime`.
+Zahteve: `Go 1.26+`, `Rust 1.85+` (edition 2024 z MSVC orodji) in `Microsoft Edge WebView2 Runtime`.
 
 ```powershell
 cd daemon
