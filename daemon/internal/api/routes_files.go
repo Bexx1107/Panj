@@ -149,7 +149,9 @@ func (s *Server) handleRawFile(w http.ResponseWriter, r *http.Request) {
 	}
 	fi, err := os.Stat(safePath)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
+		// On Windows, illegal filename characters (such as '<' and '>' in probe/XSS
+		// paths) fail os.Stat with ERROR_INVALID_NAME rather than os.ErrNotExist.
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrInvalid) || strings.ContainsAny(relPath, "<>:\"|?*") {
 			writeHTMLMessage(w, http.StatusNotFound, fmt.Sprintf("File not found in workspace: %s", relPath))
 			return
 		}
