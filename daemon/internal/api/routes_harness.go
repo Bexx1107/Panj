@@ -38,7 +38,7 @@ func (s *Server) handleClearUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Harness.ClearUsageLedger(); err != nil {
-		writeError(w, http.StatusInternalServerError, "Failed to clear usage ledger: "+err.Error())
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, "failed clearing usage ledger", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
@@ -93,7 +93,7 @@ func (s *Server) handleUndoTurn(w http.ResponseWriter, r *http.Request) {
 
 	res, err := s.Harness.UndoToTurn(convID, turnID, turnIndex)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed undoing turn", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -343,7 +343,7 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	// user cancellation is handled explicitly via POST /api/harness/abort (live.CancelFunc).
 	res, err := s.Harness.RunAgentTurn(context.Background(), req)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, "agent turn failed", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -358,7 +358,7 @@ func (s *Server) handleCompact(w http.ResponseWriter, r *http.Request) {
 	convID := getString(body, "conv_id", "conversation_id", "id")
 	conv, err := s.Harness.CompactConversation(convID)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed compacting conversation", err)
 		return
 	}
 

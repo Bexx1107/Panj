@@ -24,7 +24,7 @@ func (s *Server) handleAddWorkspace(w http.ResponseWriter, r *http.Request) {
 	name, _ := body["name"].(string)
 	res, err := s.Harness.AddWorkspace(wsPath, name)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed adding workspace", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -79,7 +79,7 @@ func (s *Server) handleSelectWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.Harness.SelectWorkspace(wsPath)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed selecting workspace", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -100,7 +100,7 @@ func (s *Server) handleRenameWorkspace(w http.ResponseWriter, r *http.Request) {
 	newName, _ := body["name"].(string)
 	res, err := s.Harness.RenameWorkspace(target, newName)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed renaming workspace", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -121,7 +121,7 @@ func (s *Server) handleSetWorkspaceGroup(w http.ResponseWriter, r *http.Request)
 	group, _ := body["group"].(string)
 	res, err := s.Harness.SetWorkspaceGroup(target, group)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed setting workspace group", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -135,7 +135,7 @@ func (s *Server) handleCreateWorkspaceGroup(w http.ResponseWriter, r *http.Reque
 	name, _ := body["name"].(string)
 	res, err := s.Harness.CreateWorkspaceGroup(name)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed creating workspace group", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -150,7 +150,7 @@ func (s *Server) handleRenameWorkspaceGroup(w http.ResponseWriter, r *http.Reque
 	newName, _ := body["new_name"].(string)
 	res, err := s.Harness.RenameWorkspaceGroup(oldName, newName)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed renaming workspace group", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -167,7 +167,7 @@ func (s *Server) handleDeleteWorkspaceGroup(w http.ResponseWriter, r *http.Reque
 	}
 	res, err := s.Harness.DeleteWorkspaceGroup(name)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed deleting workspace group", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -195,7 +195,11 @@ func (s *Server) handleReorderWorkspaceGroups(w http.ResponseWriter, r *http.Req
 
 func (s *Server) handleBrowseWorkspace(w http.ResponseWriter, r *http.Request) {
 	chosen, err := workspace.BrowseNativeFolder()
-	if err != nil || strings.TrimSpace(chosen) == "" {
+	if err != nil {
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, "failed opening native folder picker", err)
+		return
+	}
+	if strings.TrimSpace(chosen) == "" {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"status": "cancelled",
 			"path":   "",

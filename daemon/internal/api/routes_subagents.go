@@ -75,7 +75,7 @@ func (s *Server) handleGetSubagent(w http.ResponseWriter, r *http.Request) {
 	}
 	sub, found := s.Harness.GetSubagentRun(id)
 	if !found {
-		writeError(w, http.StatusNotFound, fmt.Sprintf("subagent '%s' not found", id))
+		writeErrorCode(w, http.StatusNotFound, ErrCodeNotFound, fmt.Sprintf("subagent '%s' not found", id))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -115,7 +115,7 @@ func (s *Server) handleMessageSubagent(w http.ResponseWriter, r *http.Request) {
 
 	sub, err := s.Harness.SendSubagentMessage(r.Context(), id, message, modelOverride)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, "failed sending message to subagent "+id, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

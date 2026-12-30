@@ -2,7 +2,9 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -41,12 +43,16 @@ func (s *Server) handleReadFile(w http.ResponseWriter, r *http.Request) {
 	}
 	safePath, err := workspace.ResolveSafePath(ws, relPath)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, fmt.Sprintf("invalid path %q", relPath), err)
 		return
 	}
 	data, err := os.ReadFile(safePath)
 	if err != nil {
-		writeError(w, http.StatusNotFound, fmt.Sprintf("File not found: %s", relPath))
+		if errors.Is(err, os.ErrNotExist) {
+			writeErrorCode(w, http.StatusNotFound, ErrCodeNotFound, fmt.Sprintf("File not found: %s", relPath))
+			return
+		}
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, fmt.Sprintf("failed reading file %q", relPath), err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -74,15 +80,15 @@ func (s *Server) handleWriteFile(w http.ResponseWriter, r *http.Request) {
 	content, _ := body["content"].(string)
 	safePath, err := workspace.ResolveSafePath(ws, relPath)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, fmt.Sprintf("invalid path %q", relPath), err)
 		return
 	}
 	if err := os.MkdirAll(filepath.Dir(safePath), 0755); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, fmt.Sprintf("failed creating directory for %q", relPath), err)
 		return
 	}
 	if err := os.WriteFile(safePath, []byte(content), 0644); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, fmt.Sprintf("failed writing file %q", relPath), err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -114,11 +120,11 @@ func (s *Server) handleDeleteFile(w http.ResponseWriter, r *http.Request) {
 	}
 	safePath, err := workspace.ResolveSafePath(ws, relPath)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, fmt.Sprintf("invalid path %q", relPath), err)
 		return
 	}
 	if err := os.RemoveAll(safePath); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, fmt.Sprintf("failed deleting %q", relPath), err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -138,29 +144,38 @@ func (s *Server) handleRawFile(w http.ResponseWriter, r *http.Request) {
 	}
 	safePath, err := workspace.ResolveSafePath(ws, relPath)
 	if err != nil {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(fmt.Sprintf("<h3>Access denied: %v</h3>", err)))
+		writeHTMLMessage(w, http.StatusNotFound, fmt.Sprintf("Access denied: %v", err))
 		return
 	}
 	fi, err := os.Stat(safePath)
-	if err != nil || fi.IsDir() {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(fmt.Sprintf("<h3>File not found in workspace: %s</h3>", relPath)))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			writeHTMLMessage(w, http.StatusNotFound, fmt.Sprintf("File not found in workspace: %s", relPath))
+			return
+		}
+		writeHTMLMessage(w, http.StatusInternalServerError, fmt.Sprintf("Error reading file: %v", err))
+		return
+	}
+	if fi.IsDir() {
+		writeHTMLMessage(w, http.StatusNotFound, fmt.Sprintf("File not found in workspace: %s", relPath))
 		return
 	}
 	data, err := os.ReadFile(safePath)
 	if err != nil {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write([]byte(fmt.Sprintf("<h3>Error reading file: %v</h3>", err)))
+		writeHTMLMessage(w, http.StatusInternalServerError, fmt.Sprintf("Error reading file: %v", err))
 		return
 	}
 	contentType := getMimeType(safePath, data)
 	w.Header().Set("Content-Type", contentType)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
+}
+
+// writeHTMLMessage writes a minimal HTML error page with escaped message content.
+func writeHTMLMessage(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = fmt.Fprintf(w, "<h3>%s</h3>", html.EscapeString(msg))
 }
 
 func (s *Server) handleExec(w http.ResponseWriter, r *http.Request) {

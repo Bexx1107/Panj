@@ -53,7 +53,7 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := config.ApplySettingsUpdate(s.Settings, body); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, "failed applying settings update", err)
 		return
 	}
 	s.Harness.UpdateSettings(s.Settings)
@@ -154,7 +154,7 @@ func (s *Server) handleApplyUpdate(w http.ResponseWriter, r *http.Request) {
 
 	res, err := updater.ApplyUpdate(updateURL)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to apply update: %v", err))
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, "failed to apply update", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -262,24 +262,25 @@ func (s *Server) handleProviderModels(w http.ResponseWriter, r *http.Request) {
 		client := &http.Client{Timeout: 10 * time.Second}
 
 		fetchTags := func(targetURL string, authKey string) error {
-			req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, strings.TrimRight(targetURL, "/")+"/api/tags", nil)
+			tagsURL := strings.TrimRight(targetURL, "/") + "/api/tags"
+			req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, tagsURL, nil)
 			if err != nil {
-				return err
+				return fmt.Errorf("build ollama tags request for %s: %w", tagsURL, err)
 			}
 			if authKey != "" {
 				req.Header.Set("Authorization", "Bearer "+authKey)
 			}
 			resp, err := client.Do(req)
 			if err != nil {
-				return err
+				return fmt.Errorf("request ollama tags from %s: %w", tagsURL, err)
 			}
 			defer resp.Body.Close()
 			rawBody, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 			if err != nil {
-				return err
+				return fmt.Errorf("read ollama tags response from %s: %w", tagsURL, err)
 			}
 			if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-				return fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(rawBody)))
+				return fmt.Errorf("ollama tags endpoint %s returned HTTP %d: %s", tagsURL, resp.StatusCode, strings.TrimSpace(string(rawBody)))
 			}
 			var parsed struct {
 				Models []struct {
@@ -287,7 +288,7 @@ func (s *Server) handleProviderModels(w http.ResponseWriter, r *http.Request) {
 				} `json:"models"`
 			}
 			if err := json.Unmarshal(rawBody, &parsed); err != nil {
-				return err
+				return fmt.Errorf("decode ollama tags response from %s: %w", tagsURL, err)
 			}
 			for _, m := range parsed.Models {
 				addModel(m.Name)
@@ -320,7 +321,11 @@ func (s *Server) handleProviderModels(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if !anyOK {
-			writeError(w, http.StatusBadGateway, "Povezava z Ollama ni uspela: "+lastErr.Error())
+			if lastErr != nil {
+				writeWrappedError(w, http.StatusBadGateway, ErrCodeBadGateway, "Povezava z Ollama ni uspela", lastErr)
+			} else {
+				writeErrorCode(w, http.StatusBadGateway, ErrCodeBadGateway, "Povezava z Ollama ni uspela")
+			}
 			return
 		}
 		sort.Strings(models)
@@ -382,7 +387,7 @@ func (s *Server) handleProviderModels(w http.ResponseWriter, r *http.Request) {
 
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, reqURL, nil)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "Neveljaven naslov strežnika: "+err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "Neveljaven naslov strežnika", err)
 		return
 	}
 	for k, v := range headers {
@@ -392,18 +397,18 @@ func (s *Server) handleProviderModels(w http.ResponseWriter, r *http.Request) {
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "Povezava s ponudnikom ni uspela: "+err.Error())
+		writeWrappedError(w, http.StatusBadGateway, ErrCodeBadGateway, "Povezava s ponudnikom ni uspela", err)
 		return
 	}
 	defer resp.Body.Close()
 
 	rawBody, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "Branje odgovora ponudnika ni uspelo: "+err.Error())
+		writeWrappedError(w, http.StatusBadGateway, ErrCodeBadGateway, "Branje odgovora ponudnika ni uspelo", err)
 		return
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		writeError(w, http.StatusBadGateway, fmt.Sprintf("Ponudnik je vrnil HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(rawBody))))
+		writeErrorCode(w, http.StatusBadGateway, ErrCodeBadGateway, fmt.Sprintf("Ponudnik je vrnil HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(rawBody))))
 		return
 	}
 
@@ -416,7 +421,7 @@ func (s *Server) handleProviderModels(w http.ResponseWriter, r *http.Request) {
 		} `json:"models"`
 	}
 	if err := json.Unmarshal(rawBody, &parsed); err != nil {
-		writeError(w, http.StatusBadGateway, "Neveljaven JSON odgovor ponudnika: "+err.Error())
+		writeWrappedError(w, http.StatusBadGateway, ErrCodeBadGateway, "Neveljaven JSON odgovor ponudnika", err)
 		return
 	}
 

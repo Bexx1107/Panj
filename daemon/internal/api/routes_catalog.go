@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 	"panj-daemon/internal/mcp"
@@ -106,7 +105,7 @@ func (s *Server) handleRunAgent(w http.ResponseWriter, r *http.Request) {
 
 	res, err := s.Harness.RunSubagentTask(r.Context(), id, prompt, model, ws)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, "failed running subagent "+id, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -115,7 +114,7 @@ func (s *Server) handleRunAgent(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleListMCP(w http.ResponseWriter, r *http.Request) {
 	servers, err := mcp.ListMCPServers()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, "failed listing MCP servers", err)
 		return
 	}
 	if servers == nil {
@@ -138,7 +137,7 @@ func (s *Server) handleSaveMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := mcp.SaveMCPServer(cfg); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, "failed saving MCP server "+cfg.Name, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -168,7 +167,7 @@ func (s *Server) handleDeleteMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := mcp.DeleteMCPServer(name); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, "failed deleting MCP server "+name, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -254,7 +253,7 @@ func (s *Server) handleSaveSkill(w http.ResponseWriter, r *http.Request) {
 	}
 	saved, err := skills.SaveSkill(req)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed saving skill", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -295,7 +294,7 @@ func (s *Server) handleDeleteSkills(w http.ResponseWriter, r *http.Request) {
 
 	deleted, err := skills.DeleteSkill(name, pathParam, ws)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, "failed deleting skill", err)
 		return
 	}
 	if deleted == nil {
@@ -326,7 +325,7 @@ func (s *Server) handleInstallGitHubSkill(w http.ResponseWriter, r *http.Request
 	}
 	res, err := skills.InstallFromGitHub(rawURL)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed installing skill from GitHub", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -391,7 +390,7 @@ func (s *Server) handleSaveMemory(w http.ResponseWriter, r *http.Request) {
 
 	entry, err := memory.SaveMemory(key, req.Category, content, ws, req.Tags)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, fmt.Sprintf("failed saving memory: %v", err))
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, "failed saving memory", err)
 		return
 	}
 
@@ -433,7 +432,7 @@ func (s *Server) handleDeleteMemory(w http.ResponseWriter, r *http.Request) {
 
 	deleted, err := memory.DeleteMemory(key)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, fmt.Sprintf("failed deleting memory: %v", err))
+		writeWrappedError(w, http.StatusInternalServerError, ErrCodeInternal, "failed deleting memory", err)
 		return
 	}
 
