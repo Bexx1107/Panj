@@ -7,6 +7,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -45,18 +46,53 @@ func ExtractSymbols(wsPath, relPath string) ([]SymbolNode, error) {
 		if parseErr == nil && len(symbols) > 0 {
 			return symbols, nil
 		}
-		// If AST parse had an error (e.g. temporary syntax issue), fall back to structural parser
-		return extractStructuralSymbols(data, ext)
+		// A file with a syntax error still yields a partial AST, but go/parser
+		// stops at the broken declaration, so the healthy declarations after it
+		// are recovered with the structural parser and merged in.
+		structural, _ := extractStructuralSymbols(data, ext)
+		return mergeSymbols(symbols, structural), nil
 	}
 
 	return extractStructuralSymbols(data, ext)
 }
 
+// mergeSymbols unions two symbol lists, dropping duplicates by name and start
+// line and keeping the widest line range for any duplicate.
+func mergeSymbols(primary, secondary []SymbolNode) []SymbolNode {
+	if len(secondary) == 0 {
+		return primary
+	}
+
+	merged := make([]SymbolNode, 0, len(primary)+len(secondary))
+	seen := make(map[string]int, len(merged))
+	add := func(s SymbolNode) {
+		key := fmt.Sprintf("%s:%d", s.Name, s.StartLine)
+		if pos, ok := seen[key]; ok {
+			if s.EndLine > merged[pos].EndLine {
+				merged[pos] = s
+			}
+			return
+		}
+		seen[key] = len(merged)
+		merged = append(merged, s)
+	}
+
+	for _, s := range primary {
+		add(s)
+	}
+	for _, s := range secondary {
+		add(s)
+	}
+	return merged
+}
+
 // extractGoSymbols uses go/parser and go/ast for high-fidelity Go symbol extraction.
+// When data contains syntax errors it returns the symbols that could still be
+// recovered together with the parse error.
 func extractGoSymbols(absPath string, data []byte) ([]SymbolNode, error) {
 	fset := token.NewFileSet()
 	node, err := parser.ParseFile(fset, absPath, data, parser.ParseComments)
-	if err != nil {
+	if node == nil {
 		return nil, err
 	}
 
@@ -156,19 +192,24 @@ func extractGoSymbols(absPath string, data []byte) ([]SymbolNode, error) {
 		}
 	}
 
-	return symbols, nil
+	// Error-recovered declarations can report an End position before their start.
+	for i := range symbols {
+		if symbols[i].EndLine < symbols[i].StartLine {
+			symbols[i].EndLine = symbols[i].StartLine
+		}
+	}
+
+	return symbols, err
 }
 
+// formatGoReceiver renders the receiver type of a method, e.g. "(*Server)" or
+// "(Server)" — generic receivers such as *Store[T] keep their type arguments.
 func formatGoReceiver(expr ast.Expr) string {
-	switch t := expr.(type) {
-	case *ast.StarExpr:
-		if id, ok := t.X.(*ast.Ident); ok {
-			return "(*" + id.Name + ")"
-		}
-	case *ast.Ident:
-		return "(" + t.Name + ")"
+	name := strings.TrimSpace(types.ExprString(expr))
+	if name == "" {
+		return ""
 	}
-	return ""
+	return "(" + name + ")"
 }
 
 func getGoFunctionSignature(data []byte, fset *token.FileSet, d *ast.FuncDecl, lines []string, startLine int) string {
@@ -196,12 +237,17 @@ func getLineFromSlice(lines []string, lineNum int) string {
 func extractStructuralSymbols(data []byte, ext string) ([]SymbolNode, error) {
 	content := string(data)
 	lines := strings.Split(content, "\n")
+	// A trailing newline yields a phantom final empty line; drop it so that
+	// end-line clamping reports real source lines.
+	if n := len(lines); n > 0 && lines[n-1] == "" {
+		lines = lines[:n-1]
+	}
 
 	if ext == ".py" {
 		return extractPythonSymbols(lines)
 	}
 
-	return extractBraceSymbols(lines)
+	return extractBraceSymbols(lines, ext)
 }
 
 func countIndent(line string) int {
@@ -318,9 +364,32 @@ var (
 	braceImplReg   = regexp.MustCompile(`(?:^|[ \t]+)impl(?:\s+<[^>]*>)?\s+([a-zA-Z0-9_]+)`)
 	braceRustFn    = regexp.MustCompile(`(?:^|[ \t]+)(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([a-zA-Z0-9_]+)`)
 	braceConstFn   = regexp.MustCompile(`(?:^|[ \t]+)(?:export\s+)?(?:const|let|var)\s+([a-zA-Z0-9_$]+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[a-zA-Z0-9_$]+)\s*=>`)
+	braceGoFunc    = regexp.MustCompile(`(?:^|[ \t])func\s+(?:\(([^)]*)\)\s*)?([a-zA-Z0-9_]+)`)
 )
 
-func extractBraceSymbols(lines []string) ([]SymbolNode, error) {
+// parseGoFuncLine derives the symbol name and kind from a Go func declaration
+// line. It is only used by the structural fallback, when the AST parser could
+// not read the file at all; methods are named the same way the AST path names
+// them, e.g. "(*Server).Start".
+func parseGoFuncLine(line string) (name, kind string) {
+	m := braceGoFunc.FindStringSubmatch(line)
+	if len(m) < 3 || m[2] == "" {
+		return "", ""
+	}
+	name = m[2]
+	if strings.TrimSpace(m[1]) == "" {
+		return name, "function"
+	}
+
+	// Receiver spec is "<name> <type>" or just "<type>" for unnamed receivers.
+	recvType := strings.TrimSpace(m[1])
+	if fields := strings.Fields(recvType); len(fields) >= 2 {
+		recvType = fields[len(fields)-1]
+	}
+	return "(" + recvType + ")." + name, "method"
+}
+
+func extractBraceSymbols(lines []string, ext string) ([]SymbolNode, error) {
 	var symbols []SymbolNode
 
 	for i := 0; i < len(lines); i++ {
@@ -333,7 +402,9 @@ func extractBraceSymbols(lines []string) ([]SymbolNode, error) {
 		var symName string
 		var kind string
 
-		if m := braceFuncRegex.FindStringSubmatch(line); len(m) > 1 {
+		if ext == ".go" {
+			symName, kind = parseGoFuncLine(line)
+		} else if m := braceFuncRegex.FindStringSubmatch(line); len(m) > 1 {
 			symName = m[1]
 			kind = "function"
 		} else if m := braceRustFn.FindStringSubmatch(line); len(m) > 1 {
@@ -382,6 +453,13 @@ func extractBraceSymbols(lines []string) ([]SymbolNode, error) {
 				endLine = j + 1
 				break
 			}
+			// A declaration that terminates with a semicolon before any opening
+			// brace has no body of its own (Rust trait methods, TS overloads,
+			// C/Go prototypes) — do not swallow the following block.
+			if !foundOpen && strings.Contains(cleanLine, ";") {
+				endLine = j + 1
+				break
+			}
 			if j == len(lines)-1 {
 				endLine = len(lines)
 			}
@@ -423,7 +501,9 @@ func removeStringsAndComments(line string) string {
 	for i := 0; i < len(runes); i++ {
 		b := runes[i]
 		if inQuote != 0 {
-			if b == inQuote && (i == 0 || runes[i-1] != '\\') {
+			// A quote is only escaped by an odd number of preceding backslashes,
+			// so `"C:\\"` still closes the string literal.
+			if b == inQuote && !isEscapedQuote(runes, i) {
 				inQuote = 0
 			}
 			continue
@@ -435,9 +515,29 @@ func removeStringsAndComments(line string) string {
 		if b == '/' && i+1 < len(runes) && runes[i+1] == '/' {
 			break
 		}
+		// Single-line block comment: skip it entirely so braces inside are ignored.
+		// (Multi-line block comments are not tracked across lines.)
+		if b == '/' && i+1 < len(runes) && runes[i+1] == '*' {
+			end := bytes.Index(runes[i+2:], []byte("*/"))
+			if end < 0 {
+				break
+			}
+			i += 2 + end + 1
+			continue
+		}
 		sb.WriteByte(b)
 	}
 	return sb.String()
+}
+
+// isEscapedQuote reports whether the quote at index i is prefixed by an odd
+// number of backslashes.
+func isEscapedQuote(data []byte, i int) bool {
+	backslashes := 0
+	for k := i - 1; k >= 0 && data[k] == '\\'; k-- {
+		backslashes++
+	}
+	return backslashes%2 == 1
 }
 
 // FormatFileOutline returns a readable AST outline of symbols in relPath.
