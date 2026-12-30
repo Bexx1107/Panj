@@ -130,7 +130,7 @@ func DebugTraceCommand(ctx context.Context, wsPath, command string) (string, err
 	setHideWindow(cmd)
 
 	outBytes, cmdErr := cmd.CombinedOutput()
-	rawOutput := string(outBytes)
+	rawOutput := stripANSI(string(outBytes))
 
 	var sb strings.Builder
 	sb.WriteString("=== POST-MORTEM CRASH TRACE & VARIABLE INSPECTOR ===\n")
@@ -188,15 +188,31 @@ type crashFrame struct {
 }
 
 var (
-	pyFrameRegex = regexp.MustCompile(`File "([^"]+)", line (\d+)(?:, in (\w+))?`)
+	pyFrameRegex = regexp.MustCompile(`File "([^"]+)", line (\d+)(?:, in ([^\s,]+))?`)
 	goFrameRegex = regexp.MustCompile(`([a-zA-Z0-9_\-\./\\]+\.go):(\d+)`)
 	jsFrameRegex = regexp.MustCompile(`(?:at\s+(?:([a-zA-Z0-9_$.]+)\s+\()?)?([a-zA-Z0-9_\-\./\\]+\.(?:js|ts|mjs|cjs)):(\d+)(?::\d+)?\)?`)
 	rsFrameRegex = regexp.MustCompile(`at\s+([a-zA-Z0-9_\-\./\\]+\.rs):(\d+)`)
+
+	// ansiEscapeRegex matches CSI/OSC terminal escape sequences (colors, cursor moves).
+	// Python 3.14+ colorizes tracebacks by default, which used to hide stack frames
+	// from the frame regexes below.
+	ansiEscapeRegex = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
 )
+
+// stripANSI removes terminal color/escape sequences from captured process output.
+func stripANSI(s string) string {
+	if !strings.Contains(s, "\x1b") {
+		return s
+	}
+	return ansiEscapeRegex.ReplaceAllString(s, "")
+}
 
 func parseCrashFrames(wsPath, output string) []crashFrame {
 	var frames []crashFrame
 	seen := make(map[string]bool)
+
+	// Normalize colored/escaped output so frame patterns match reliably.
+	output = stripANSI(output)
 
 	parseMatch := func(filePath string, lineNumStr string, fnName string) {
 		lineNum, err := strconv.Atoi(lineNumStr)
