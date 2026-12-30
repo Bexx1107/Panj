@@ -372,14 +372,87 @@ func (s *Server) Shutdown(ctx context.Context) error {
 // Helpers
 // ---------------------------------------------------------------------------
 
+// Structured API error codes returned alongside the human-readable "error" field.
+// Clients should branch on "code" and may display "error" verbatim.
+const (
+	ErrCodeBadRequest   = "bad_request"
+	ErrCodeInvalidJSON  = "invalid_json"
+	ErrCodeUnauthorized = "unauthorized"
+	ErrCodeNotFound     = "not_found"
+	ErrCodeBadGateway   = "bad_gateway"
+	ErrCodeInternal     = "internal_error"
+)
+
+// errorCodeForStatus derives a stable machine-readable error code from an HTTP status.
+func errorCodeForStatus(status int) string {
+	switch status {
+	case http.StatusBadRequest, http.StatusMethodNotAllowed, http.StatusRequestEntityTooLarge:
+		return ErrCodeBadRequest
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return ErrCodeUnauthorized
+	case http.StatusNotFound:
+		return ErrCodeNotFound
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return ErrCodeBadGateway
+	default:
+		if status >= http.StatusInternalServerError {
+			return ErrCodeInternal
+		}
+		return "error"
+	}
+}
+
+// wrapError annotates err with the failing operation so the error chain stays inspectable via errors.Is/errors.As.
+func wrapError(op string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if op == "" {
+		return err
+	}
+	return fmt.Errorf("%s: %w", op, err)
+}
+
 func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(data)
 }
 
+// writeError writes a structured JSON error response using the default code for status.
 func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]any{"error": msg})
+	writeErrorCode(w, status, errorCodeForStatus(status), msg)
+}
+
+// writeErrorCode writes a structured JSON error envelope: {"status":"error","error":...,"code":...}.
+func writeErrorCode(w http.ResponseWriter, status int, code, msg string) {
+	if code == "" {
+		code = errorCodeForStatus(status)
+	}
+	writeJSON(w, status, map[string]any{
+		"status": "error",
+		"error":  msg,
+		"code":   code,
+	})
+}
+
+// writeWrappedError annotates err with the failing operation and writes a structured error response.
+func writeWrappedError(w http.ResponseWriter, status int, code, op string, err error) {
+	writeErrorCode(w, status, code, wrapError(op, err).Error())
+}
+
+// decodeJSONBody decodes the JSON request body into dst.
+// On failure it writes a structured 400 response and returns false.
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) bool {
+	if r == nil || r.Body == nil {
+		writeErrorCode(w, http.StatusBadRequest, ErrCodeInvalidJSON, "request body is required")
+		return false
+	}
+	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		writeErrorCode(w, http.StatusBadRequest, ErrCodeInvalidJSON, "Invalid JSON: "+err.Error())
+		return false
+	}
+	return true
 }
 
 func getString(m map[string]any, keys ...string) string {

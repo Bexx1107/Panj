@@ -64,8 +64,7 @@ func (s *Server) handleAbort(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUndoTurn(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	convID := fmt.Sprint(body["conv_id"])
@@ -163,8 +162,7 @@ func (s *Server) handleRenameConversation(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleSetAgentMode(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	mode := ""
@@ -201,8 +199,7 @@ func (s *Server) handleSetAgentMode(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleApproveCommand(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	approved, _ := body["approved"].(bool)
@@ -218,8 +215,7 @@ func (s *Server) handleApproveCommand(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleResolveQuestionApproval(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	skipped, _ := body["skipped"].(bool)
@@ -244,8 +240,7 @@ func (s *Server) handleResolveQuestionApproval(w http.ResponseWriter, r *http.Re
 
 func (s *Server) handleResolvePlanApproval(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	approved, _ := body["approved"].(bool)
@@ -259,8 +254,7 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 100<<20)
 
 	var raw map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &raw) {
 		return
 	}
 
@@ -386,13 +380,17 @@ func (s *Server) handleCancelBackgroundTask(w http.ResponseWriter, r *http.Reque
 	var body struct {
 		TaskID string `json:"task_id"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.TaskID) == "" {
-		writeError(w, http.StatusBadRequest, "task_id is required")
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
-	msg, err := tools.GetGlobalTaskManager().CancelTask(strings.TrimSpace(body.TaskID))
+	taskID := strings.TrimSpace(body.TaskID)
+	if taskID == "" {
+		writeErrorCode(w, http.StatusBadRequest, ErrCodeBadRequest, "task_id is required")
+		return
+	}
+	msg, err := tools.GetGlobalTaskManager().CancelTask(taskID)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed cancelling background task "+taskID, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

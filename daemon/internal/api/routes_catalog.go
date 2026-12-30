@@ -23,8 +23,7 @@ func (s *Server) handleListWorkflows(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSaveWorkflow(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	res := s.Harness.SaveWorkflow(body)
@@ -58,8 +57,7 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSaveAgent(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	res := s.Harness.SaveAgent(body)
@@ -93,8 +91,7 @@ func (s *Server) handleRunAgent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	prompt, _ := body["prompt"].(string)
@@ -133,8 +130,7 @@ func (s *Server) handleListMCP(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSaveMCP(w http.ResponseWriter, r *http.Request) {
 	var cfg mcp.ServerConfig
-	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &cfg) {
 		return
 	}
 	if strings.TrimSpace(cfg.Name) == "" {
@@ -204,8 +200,7 @@ func (s *Server) handleListSkills(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSaveSkill(w http.ResponseWriter, r *http.Request) {
 	var raw map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &raw) {
 		return
 	}
 	var req skills.SkillSaveRequest
@@ -314,8 +309,7 @@ func (s *Server) handleDeleteSkills(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleInstallGitHubSkill(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	rawURL, _ := body["url"].(string)
@@ -366,11 +360,6 @@ func (s *Server) handleListMemories(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSaveMemory(w http.ResponseWriter, r *http.Request) {
-	if r.Body == nil {
-		writeError(w, http.StatusBadRequest, "request body is required")
-		return
-	}
-
 	var req struct {
 		Key       string   `json:"key"`
 		Category  string   `json:"category"`
@@ -380,8 +369,7 @@ func (s *Server) handleSaveMemory(w http.ResponseWriter, r *http.Request) {
 		Tags      []string `json:"tags"`
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid JSON body: %v", err))
+	if !decodeJSONBody(w, r, &req) {
 		return
 	}
 

@@ -9,8 +9,7 @@ import (
 
 func (s *Server) handleAddWorkspace(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	wsPath, _ := body["path"].(string)
@@ -63,8 +62,7 @@ func (s *Server) handleRemoveWorkspace(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSelectWorkspace(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	wsPath, _ := body["workspace"].(string)
@@ -89,8 +87,7 @@ func (s *Server) handleSelectWorkspace(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleRenameWorkspace(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	target, _ := body["path"].(string)
@@ -111,8 +108,7 @@ func (s *Server) handleRenameWorkspace(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSetWorkspaceGroup(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	target, _ := body["path"].(string)
@@ -133,8 +129,7 @@ func (s *Server) handleSetWorkspaceGroup(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleCreateWorkspaceGroup(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	name, _ := body["name"].(string)
@@ -148,8 +143,7 @@ func (s *Server) handleCreateWorkspaceGroup(w http.ResponseWriter, r *http.Reque
 
 func (s *Server) handleRenameWorkspaceGroup(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	oldName, _ := body["old_name"].(string)
@@ -183,8 +177,7 @@ func (s *Server) handleReorderWorkspaces(w http.ResponseWriter, r *http.Request)
 	var body struct {
 		Paths []string `json:"paths"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.Harness.ReorderWorkspaces(body.Paths))
@@ -194,8 +187,7 @@ func (s *Server) handleReorderWorkspaceGroups(w http.ResponseWriter, r *http.Req
 	var body struct {
 		Groups []string `json:"groups"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.Harness.ReorderWorkspaceGroups(body.Groups))

@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -22,8 +21,7 @@ func (s *Server) handleListSubagents(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSpawnSubagents(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	convID := fmt.Sprint(body["conv_id"])
@@ -99,8 +97,7 @@ func (s *Server) handleMessageSubagent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	message := strings.TrimSpace(fmt.Sprint(body["message"]))
@@ -144,8 +141,7 @@ func (s *Server) handleAbortSubagent(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleApproveSubagents(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	approved, _ := body["approved"].(bool)

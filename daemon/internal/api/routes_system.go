@@ -49,8 +49,7 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	if err := config.ApplySettingsUpdate(s.Settings, body); err != nil {
@@ -203,8 +202,7 @@ func (s *Server) handleProviderModels(w http.ResponseWriter, r *http.Request) {
 		BaseURL  string `json:"base_url"`
 		APIKey   string `json:"api_key"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Neveljaven JSON: "+err.Error())
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 
