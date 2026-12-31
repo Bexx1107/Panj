@@ -118,7 +118,8 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			path == "/app" || strings.HasPrefix(path, "/app/") ||
 			strings.HasPrefix(path, "/matte-material/") ||
 			path == "/api/health" || path == "/api/status" ||
-			path == "/api/harness/raw" || path == "/api/panj/provider-models" {
+			path == "/api/harness/raw" || path == "/api/panj/provider-models" ||
+			path == "/api/panj/llama-health" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -167,6 +168,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/harness/network-info", s.handleNetworkInfo)
 	mux.HandleFunc("GET /api/studio/network-info", s.handleNetworkInfo)
 	mux.HandleFunc("POST /api/panj/provider-models", s.handleProviderModels)
+	mux.HandleFunc("GET /api/panj/llama-health", s.handleLlamaHealth)
+	mux.HandleFunc("POST /api/panj/llama-health", s.handleLlamaHealth)
 
 	// 4. State & Turn Control
 	mux.HandleFunc("GET /api/harness/state", s.handleGetState)
