@@ -2,10 +2,25 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"panj-daemon/internal/workspace"
 )
+
+// validateWorkspacePathChars rejects strings that cannot be a real filesystem
+// path or display name: NUL bytes and other ASCII control characters. Without
+// this check a path like "/tmp/proj\n" would create a directory whose name
+// contains a newline, and a NUL byte would only fail deep inside os.MkdirAll
+// with a leaked absolute host path in the error message.
+func validateWorkspacePathChars(value string) error {
+	for _, r := range value {
+		if r == 0 || r < 0x20 || r == 0x7f {
+			return fmt.Errorf("contains invalid control character %q", r)
+		}
+	}
+	return nil
+}
 
 func (s *Server) handleAddWorkspace(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
@@ -21,7 +36,15 @@ func (s *Server) handleAddWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "path or name is required")
 		return
 	}
+	if err := validateWorkspacePathChars(wsPath); err != nil {
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "invalid workspace path", err)
+		return
+	}
 	name, _ := body["name"].(string)
+	if err := validateWorkspacePathChars(name); err != nil {
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "invalid workspace name", err)
+		return
+	}
 	res, err := s.Harness.AddWorkspace(wsPath, name)
 	if err != nil {
 		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed adding workspace", err)
@@ -56,6 +79,10 @@ func (s *Server) handleRemoveWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "workspace path or id is required")
 		return
 	}
+	if err := validateWorkspacePathChars(wsPath); err != nil {
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "invalid workspace path", err)
+		return
+	}
 	res := s.Harness.RemoveWorkspace(wsPath)
 	writeJSON(w, http.StatusOK, res)
 }
@@ -75,6 +102,10 @@ func (s *Server) handleSelectWorkspace(w http.ResponseWriter, r *http.Request) {
 	wsPath = strings.TrimSpace(wsPath)
 	if wsPath == "" {
 		writeError(w, http.StatusBadRequest, "workspace path is required")
+		return
+	}
+	if err := validateWorkspacePathChars(wsPath); err != nil {
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "invalid workspace path", err)
 		return
 	}
 	res, err := s.Harness.SelectWorkspace(wsPath)
@@ -97,7 +128,20 @@ func (s *Server) handleRenameWorkspace(w http.ResponseWriter, r *http.Request) {
 	if target == "" {
 		target, _ = body["workspace"].(string)
 	}
+	target = strings.TrimSpace(target)
+	if target == "" {
+		writeError(w, http.StatusBadRequest, "workspace path or id is required")
+		return
+	}
+	if err := validateWorkspacePathChars(target); err != nil {
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "invalid workspace path", err)
+		return
+	}
 	newName, _ := body["name"].(string)
+	if err := validateWorkspacePathChars(newName); err != nil {
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "invalid workspace name", err)
+		return
+	}
 	res, err := s.Harness.RenameWorkspace(target, newName)
 	if err != nil {
 		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed renaming workspace", err)
@@ -118,7 +162,20 @@ func (s *Server) handleSetWorkspaceGroup(w http.ResponseWriter, r *http.Request)
 	if target == "" {
 		target, _ = body["workspace"].(string)
 	}
+	target = strings.TrimSpace(target)
+	if target == "" {
+		writeError(w, http.StatusBadRequest, "workspace path or id is required")
+		return
+	}
+	if err := validateWorkspacePathChars(target); err != nil {
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "invalid workspace path", err)
+		return
+	}
 	group, _ := body["group"].(string)
+	if err := validateWorkspacePathChars(group); err != nil {
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "invalid workspace group name", err)
+		return
+	}
 	res, err := s.Harness.SetWorkspaceGroup(target, group)
 	if err != nil {
 		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed setting workspace group", err)
@@ -133,6 +190,10 @@ func (s *Server) handleCreateWorkspaceGroup(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	name, _ := body["name"].(string)
+	if err := validateWorkspacePathChars(name); err != nil {
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "invalid workspace group name", err)
+		return
+	}
 	res, err := s.Harness.CreateWorkspaceGroup(name)
 	if err != nil {
 		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed creating workspace group", err)
@@ -148,6 +209,14 @@ func (s *Server) handleRenameWorkspaceGroup(w http.ResponseWriter, r *http.Reque
 	}
 	oldName, _ := body["old_name"].(string)
 	newName, _ := body["new_name"].(string)
+	if err := validateWorkspacePathChars(oldName); err != nil {
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "invalid workspace group name", err)
+		return
+	}
+	if err := validateWorkspacePathChars(newName); err != nil {
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "invalid workspace group name", err)
+		return
+	}
 	res, err := s.Harness.RenameWorkspaceGroup(oldName, newName)
 	if err != nil {
 		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "failed renaming workspace group", err)
@@ -164,6 +233,10 @@ func (s *Server) handleDeleteWorkspaceGroup(w http.ResponseWriter, r *http.Reque
 	name, _ := body["name"].(string)
 	if name == "" {
 		name = r.URL.Query().Get("name")
+	}
+	if err := validateWorkspacePathChars(name); err != nil {
+		writeWrappedError(w, http.StatusBadRequest, ErrCodeBadRequest, "invalid workspace group name", err)
+		return
 	}
 	res, err := s.Harness.DeleteWorkspaceGroup(name)
 	if err != nil {
