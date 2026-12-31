@@ -251,6 +251,32 @@
 .banner-state[data-state='ok'] .g-ico { color: var(--ok); }
 .banner-state[data-state='err'] { color: var(--danger-fg); }
 
+/* llama.cpp diagnostics (Settings › Model) */
+.llama-findings .list-item {
+  align-items: flex-start;
+}
+
+.llama-findings .list-item-text span {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.45;
+}
+
+.llama-findings .fix-cmd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  min-width: 0;
+}
+
+.llama-findings .fix-cmd code {
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
 .allow-head {
   display: flex;
   align-items: center;

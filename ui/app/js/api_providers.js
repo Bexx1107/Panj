@@ -65,6 +65,36 @@
     if (getDraft()) onUpdate();
   };
 
+  const checkLlamaHealth = async (sui, onUpdate) => {
+    const s = getDraft();
+    if (!s) return;
+    const p = (s.providers && s.providers.llamacpp) || {};
+    if (!isOnline()) {
+      sui.llama = { state: 'err', msg: 'Preverjanje Cvetke teče prek daemona, ki še ni povezan.' };
+      onUpdate();
+      return;
+    }
+    sui.llama = { state: 'testing', msg: 'Preverjam llama.cpp in Cvetko …' };
+    onUpdate();
+    try {
+      const report = await req('POST', '/api/panj/llama-health', {
+        base_url: p.url || '',
+        model: p.model || '',
+        mmproj: p.mmproj || '',
+        vision: s.vision !== false,
+      });
+      if (getDraft()) {
+        sui.llama = { state: 'done', msg: report.summary || 'Preverjanje je končano.', report };
+        onUpdate();
+      }
+    } catch (err) {
+      if (getDraft()) {
+        sui.llama = { state: 'err', msg: `Preverjanje ni uspelo: ${err.message}` };
+        onUpdate();
+      }
+    }
+  };
+
   const fetchModels = async (id, sui, onUpdate) => {
     const s = getDraft();
     const meta = PROVIDERS[id];
@@ -217,7 +247,7 @@
   };
 
   Object.assign(P.api, {
-    testConnection, fetchModels, saveSettings, syncMode, syncProvider, syncCompaction,
+    testConnection, checkLlamaHealth, fetchModels, saveSettings, syncMode, syncProvider, syncCompaction,
     fetchUsage, clearUsage, checkUpdates,
   });
 })();

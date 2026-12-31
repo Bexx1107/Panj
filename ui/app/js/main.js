@@ -266,6 +266,7 @@
       case 'set-provider':
         draft.provider = el.dataset.provider;
         sui.test = null;
+        sui.llama = null;
         sui.showKey = false;
         sui.fetchingModels = false;
         sui.modelsErr = null;
@@ -275,6 +276,8 @@
       case 'toggle-key': sui.showKey = !sui.showKey; P.settings.renderSettings(); return true;
       case 'fetch-models': P.api.fetchModels(draft.provider, sui, P.settings.renderSettings); return true;
       case 'test-conn': P.api.testConnection(sui, P.settings.renderSettings); return true;
+      case 'check-llama': P.api.checkLlamaHealth(sui, P.settings.renderSettings); return true;
+      case 'copy-fix': copyText(el.dataset.text, 'Ukaz je kopiran.'); return true;
       case 'set-theme': draft.theme = el.dataset.value; P.layout.applyTheme(); P.settings.renderSettings(); return true;
       case 'set-scale': draft.scale = +el.dataset.value; P.layout.applyScale(); P.settings.renderSettings(); return true;
       case 'allow-add': P.settings.addAllow(); return true;

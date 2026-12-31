@@ -12,7 +12,7 @@
   const { toast, openOverlay, closeOverlay, askConfirm, closePops } = P.uiHelpers;
 
   let settingsSection = 'models';
-  const sui = { test: null, update: null, showKey: false, fetchingModels: false, modelsErr: null, usage: null, usageLoading: false, usageErr: null };
+  const sui = { test: null, llama: null, update: null, showKey: false, fetchingModels: false, modelsErr: null, usage: null, usageLoading: false, usageErr: null };
 
   const fmtUsageTime = (unixSec) => {
     const ms = Number(unixSec || 0) * 1000;
@@ -40,6 +40,36 @@
     </div>`;
 
   const sectionHead = (title, sub) => `<div><div class="modal-section-title">${title}</div><div class="modal-section-sub">${sub}</div></div>`;
+
+  const LLAMA_SEV = {
+    ok: { cls: 'mc-iris', icon: 'check' },
+    info: { cls: 'mc-sky', icon: 'info' },
+    warn: { cls: 'mc-amber', icon: 'info' },
+    error: { cls: 'mc-coral', icon: 'x' },
+  };
+
+  const llamaHealthBlock = () => {
+    const h = sui.llama;
+    const busy = !!h && h.state === 'testing';
+    const rep = h && h.report;
+    const status = rep && rep.status;
+    const state = !h || h.state === 'testing' ? '' : h.state === 'done' ? (status === 'ok' ? 'ok' : status === 'error' ? 'err' : '') : 'err';
+    const icon = busy ? hexFlower() : ico(h && h.state === 'done' && status === 'ok' ? 'check' : h && h.state === 'err' ? 'x' : 'info');
+    const msg = h ? h.msg : 'Preveri, ali llama.cpp teče, ali ima Cvetka projektor za slike in ali je kontekst dovolj velik.';
+    const findings = rep && Array.isArray(rep.findings) ? rep.findings : [];
+    return `
+      <div class="g-banner">
+        <span class="banner-state" data-state="${state}">${icon}${esc(msg)}</span>
+        <button type="button" class="g-btn g-btn--matte g-btn--sm" data-act="check-llama" ${busy ? 'disabled' : ''}>Preveri Cvetko</button>
+      </div>
+      ${findings.length ? `<div class="list-card llama-findings">${findings.map((f) => {
+        const sev = LLAMA_SEV[f.severity] || LLAMA_SEV.info;
+        return `<div class="list-item">
+          <span class="step-ico ${sev.cls}">${ico(sev.icon)}</span>
+          <div class="list-item-text"><b>${esc(f.title)}</b><span>${esc(f.detail)}</span>${f.fix ? `<span>${esc(f.fix)}</span>` : ''}${f.fix_command ? `<div class="fix-cmd"><code class="inline mono">${esc(f.fix_command)}</code><button type="button" class="g-btn g-btn--ghost g-btn--sm" data-act="copy-fix" data-text="${esc(f.fix_command)}">${ico('copy')}<span>Kopiraj</span></button></div>` : ''}</div>
+        </div>`;
+      }).join('')}</div>` : ''}`;
+  };
 
   const SECTIONS = {
     models: () => {
@@ -111,6 +141,7 @@
         </div>
         ${fields.join('')}
         <div class="g-banner">${banner}<button type="button" class="g-btn g-btn--matte g-btn--sm" data-act="test-conn" ${t && t.state === 'testing' ? 'disabled' : ''}>Preizkusi povezavo</button></div>
+        ${id === 'llamacpp' ? llamaHealthBlock() : ''}
         <div class="setting-group">
           ${id === 'llamacpp' || id === 'ollama' ? rowSwitch('vision', 'Slikovni vhod', 'Cvetka bere slike, skenirane dokumente in račune.') : ''}
           ${rowSwitch('fallback', 'Rezervni ponudnik', 'Če izbrani ponudnik ne odgovori, uporabi drugega.')}
@@ -354,6 +385,7 @@
     setDraft(clone(getState().settings));
     settingsSection = section || settingsSection || 'models';
     sui.test = null;
+    sui.llama = null;
     sui.update = null;
     sui.showKey = false;
     sui.fetchingModels = false;
