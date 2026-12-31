@@ -602,7 +602,9 @@ func (hm *HarnessManager) SelectWorkspace(wsPath string) (map[string]any, error)
 	if err != nil {
 		return nil, fmt.Errorf("failed resolving path: %w", err)
 	}
-	_ = os.MkdirAll(absPath, 0755)
+	if err := os.MkdirAll(absPath, 0755); err != nil {
+		return nil, fmt.Errorf("failed to create workspace directory: %w", err)
+	}
 
 	hm.mu.Lock()
 	defer hm.mu.Unlock()
