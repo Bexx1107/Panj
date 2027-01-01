@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -95,6 +96,11 @@ func SerializeSettingsDict(s *Settings) map[string]any {
 		"enable_compaction":         s.EnableCompaction,
 		"enable_stuck_detection":    s.EnableStuckDetection,
 		"context_window_override":   s.ContextWindowOverride,
+		"temperature":               s.Temperature,
+		"top_p":                     s.TopP,
+		"vision_enabled":            s.VisionEnabled,
+		"reasoning_open_tag":        s.ReasoningOpenTag,
+		"reasoning_close_tag":       s.ReasoningCloseTag,
 		"ignore_patterns":           ignorePatterns,
 
 		// Display, Theme & Mobile
@@ -171,6 +177,20 @@ func parseFloat64(v any) (float64, bool) {
 		}
 	}
 	return 0.0, false
+}
+
+// clampFloat bounds a float into [lo, hi], falling back to lo for NaN/Inf.
+func clampFloat(v, lo, hi float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return lo
+	}
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
 }
 
 func parseBool(v any) (bool, bool) {
@@ -380,6 +400,28 @@ func ApplySettingsUpdate(s *Settings, body map[string]any) error {
 		if n, ok := parseInt(val); ok {
 			s.ContextWindowOverride = n
 		}
+	}
+	// Generation, Vision & Reasoning
+	if val, ok := body["temperature"]; ok {
+		if f, ok := parseFloat64(val); ok {
+			s.Temperature = clampFloat(f, 0, 2)
+		}
+	}
+	if val, ok := body["top_p"]; ok {
+		if f, ok := parseFloat64(val); ok {
+			s.TopP = clampFloat(f, 0, 1)
+		}
+	}
+	if val, ok := body["vision_enabled"]; ok {
+		if b, ok := parseBool(val); ok {
+			s.VisionEnabled = b
+		}
+	}
+	if val, ok := body["reasoning_open_tag"]; ok && val != nil {
+		s.ReasoningOpenTag = strings.TrimSpace(fmt.Sprint(val))
+	}
+	if val, ok := body["reasoning_close_tag"]; ok && val != nil {
+		s.ReasoningCloseTag = strings.TrimSpace(fmt.Sprint(val))
 	}
 	if val, ok := body["ignore_patterns"]; ok && val != nil {
 		switch v := val.(type) {

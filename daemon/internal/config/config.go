@@ -119,6 +119,14 @@ type Settings struct {
 	EnableCompaction      bool   `yaml:"enable_compaction" json:"enable_compaction"`
 	ContextWindowOverride int    `yaml:"context_window_override" json:"context_window_override"`
 
+	// Generation, Vision & Reasoning (applied by Micka model presets).
+	// A zero Temperature or TopP means "leave it to the provider default".
+	Temperature       float64 `yaml:"temperature,omitempty" json:"temperature"`
+	TopP              float64 `yaml:"top_p,omitempty" json:"top_p"`
+	VisionEnabled     bool    `yaml:"vision_enabled" json:"vision_enabled"`
+	ReasoningOpenTag  string  `yaml:"reasoning_open_tag,omitempty" json:"reasoning_open_tag,omitempty"`
+	ReasoningCloseTag string  `yaml:"reasoning_close_tag,omitempty" json:"reasoning_close_tag,omitempty"`
+
 	// RAG / Embeddings
 	EnableRAG bool `yaml:"enable_rag" json:"enable_rag"`
 
@@ -191,6 +199,9 @@ func NewDefaultSettings() *Settings {
 		ReasoningEffort:        "high",
 		EnableCompaction:       true,
 		ContextWindowOverride:  0,
+		Temperature:            0,
+		TopP:                   0,
+		VisionEnabled:          true,
 		EnableRAG:              false,
 		Language:               "sl",
 		VirtualMode:            false,
