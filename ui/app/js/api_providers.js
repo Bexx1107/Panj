@@ -5,7 +5,7 @@
 
   const P = (window.Panj = window.Panj || {});
   const { PROVIDERS, providerReady } = P.providers;
-  const { getState, getDraft, activeConv, save } = P.store;
+  const { getState, getDraft, setDraft, activeConv, save } = P.store;
   const { req, isOnline, refreshContext } = P.api;
 
   const testConnection = async (sui, onUpdate) => {
@@ -246,8 +246,46 @@
     return req('POST', '/api/harness/updates/check', {});
   };
 
+  const applyModelPreset = async (sui, onUpdate, id) => {
+    const s = getDraft();
+    if (!s || !id) return;
+    if (!isOnline()) {
+      sui.preset = { state: 'err', msg: 'Profil se uveljavi prek daemona, ki še ni povezan.' };
+      onUpdate();
+      return;
+    }
+    sui.preset = { state: 'testing', msg: 'Uveljavljam profil Cvetka-R1-27B …' };
+    onUpdate();
+    try {
+      const res = await req('POST', '/api/panj/model-presets/apply', { id });
+      const preset = (res && res.preset) || {};
+      const cur = getDraft();
+      if (cur) {
+        const merged = P.bridge.daemonSettingsToUI((res && res.settings) || {}, cur);
+        const lp = merged.providers && merged.providers.llamacpp;
+        if (lp) {
+          if (preset.model) lp.model = preset.model;
+          if (preset.mmproj) lp.mmproj = preset.mmproj;
+          if (preset.provider === 'llamacpp' && !String(lp.url || '').trim()) lp.url = 'http://127.0.0.1:8080';
+        }
+        setDraft(merged);
+        const ctx = preset.context_window ? `${Math.round(preset.context_window / 1000)}k kontekst` : 'kontekst';
+        const vision = preset.vision ? 'slikovni vhod vklopljen' : 'slikovni vhod izklopljen';
+        sui.preset = { state: 'done', msg: `Profil ${preset.name || id} je uveljavljen: ${ctx}, ${vision}, miselni bloki ločeni od odgovora.` };
+        sui.llama = null;
+      }
+      onUpdate();
+      refreshContext(activeConv());
+    } catch (err) {
+      if (getDraft()) {
+        sui.preset = { state: 'err', msg: `Profila ni bilo mogoče uveljaviti: ${err.message}` };
+        onUpdate();
+      }
+    }
+  };
+
   Object.assign(P.api, {
-    testConnection, checkLlamaHealth, fetchModels, saveSettings, syncMode, syncProvider, syncCompaction,
+    testConnection, checkLlamaHealth, fetchModels, saveSettings, applyModelPreset, syncMode, syncProvider, syncCompaction,
     fetchUsage, clearUsage, checkUpdates,
   });
 })();

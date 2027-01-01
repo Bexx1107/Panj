@@ -12,7 +12,7 @@
   const { toast, openOverlay, closeOverlay, askConfirm, closePops } = P.uiHelpers;
 
   let settingsSection = 'models';
-  const sui = { test: null, llama: null, update: null, showKey: false, fetchingModels: false, modelsErr: null, usage: null, usageLoading: false, usageErr: null };
+  const sui = { test: null, llama: null, preset: null, update: null, showKey: false, fetchingModels: false, modelsErr: null, usage: null, usageLoading: false, usageErr: null };
 
   const fmtUsageTime = (unixSec) => {
     const ms = Number(unixSec || 0) * 1000;
@@ -69,6 +69,19 @@
           <div class="list-item-text"><b>${esc(f.title)}</b><span>${esc(f.detail)}</span>${f.fix ? `<span>${esc(f.fix)}</span>` : ''}${f.fix_command ? `<div class="fix-cmd"><code class="inline mono">${esc(f.fix_command)}</code><button type="button" class="g-btn g-btn--ghost g-btn--sm" data-act="copy-fix" data-text="${esc(f.fix_command)}">${ico('copy')}<span>Kopiraj</span></button></div>` : ''}</div>
         </div>`;
       }).join('')}</div>` : ''}`;
+  };
+
+  const presetBlock = () => {
+    const p = sui.preset;
+    const busy = !!p && p.state === 'testing';
+    const state = !p || p.state === 'testing' ? '' : p.state === 'done' ? 'ok' : 'err';
+    const icon = busy ? hexFlower() : ico(p && p.state === 'done' ? 'check' : p && p.state === 'err' ? 'x' : 'info');
+    const msg = p ? p.msg : 'En klik nastavi kontekst (24k), temperaturo, slikovni vhod in razmišljanje za Cvetko.';
+    return `
+      <div class="g-banner">
+        <span class="banner-state" data-state="${state}">${icon}${esc(msg)}</span>
+        <button type="button" class="g-btn g-btn--matte g-btn--sm" data-act="apply-preset" data-id="cvetka-r1-27b" ${busy ? 'disabled' : ''}>Uveljavi Cvetka-R1-27B</button>
+      </div>`;
   };
 
   const SECTIONS = {
@@ -136,6 +149,7 @@
       const fb = fbOptions.includes(s.fallbackProvider) ? s.fallbackProvider : fbOptions[0];
       return `
         ${sectionHead('Ponudnik modela', 'Cvetka prek llama.cpp je privzeta. Ostali ponudniki so na voljo kot rezerva ali za primerjavo.')}
+        ${presetBlock()}
         <div class="provider-grid">${Object.entries(PROVIDERS).map(([pid, pm]) => `
           <button type="button" class="provider" aria-pressed="${pid === id}" data-act="set-provider" data-provider="${pid}">${pm.label}<small>${pm.sub}</small></button>`).join('')}
         </div>

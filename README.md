@@ -15,6 +15,7 @@
 ## Kaj vključuje (`v0.1.0`)
 
 - **Namizno okno in lokalni strežnik:** okno za Windows (`Panj.exe`, Rust + Wry/WebView2) ter lokalni strežnik Go (`panjd.exe` na `127.0.0.1:9758`).
+- **Profili modelov Micka:** en klik v nastavitvah uveljavi profil **Cvetka-R1-27B** (24k kontekst, temperatura 0,6, `top_p` 0,95, slikovni vhod in ločevanje miselnih blokov od odgovora).
 - **Podprti ponudniki modelov:** lokalni strežniki `llama.cpp` (GGUF + `mmproj` za slike), `Ollama` (lokalno ali v oblaku z API ključem) in `LM Studio`, ter `OpenAI`-združljivi API-ji, `Anthropic` in `Google Gemini`.
 - **Projektni način in hitri pogovori:** delo z lokalno mapo projekta (branje in urejanje datotek, pregled sprememb/diffov, drevo datotek, terminal z možnostjo potrjevanja ali samodejnega izvajanja ukazov) ter ločeni hitri pogovori brez projekta.
 - **Orodja in razširitve:** spletno iskanje, pregledovanje priloženih slik, lokalni spomin med sejami, podpora za strežnike MCP in uporabniške veščine (*skills*).

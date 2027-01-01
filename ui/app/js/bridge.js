@@ -363,6 +363,7 @@
     if (typeof d.max_iterations === 'number' && d.max_iterations > 0) s.maxIterations = d.max_iterations;
     if (typeof d.command_timeout === 'number' && d.command_timeout > 0) s.cmdTimeout = d.command_timeout;
     if (typeof d.auto_update_enabled === 'boolean') s.autoUpdate = d.auto_update_enabled;
+    if (typeof d.vision_enabled === 'boolean') s.vision = d.vision_enabled;
     return s;
   };
 
@@ -384,6 +385,7 @@
       strict_workspace_sandbox: !!s.sandbox,
       enable_compaction: !!s.compaction,
       enable_completion_sound: !!s.sound,
+      vision_enabled: s.vision !== false,
       max_iterations: Number(s.maxIterations) || 40,
       command_timeout: Number(s.cmdTimeout) || 120,
       auto_update_enabled: !!s.autoUpdate,

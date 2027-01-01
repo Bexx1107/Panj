@@ -277,6 +277,7 @@
       case 'fetch-models': P.api.fetchModels(draft.provider, sui, P.settings.renderSettings); return true;
       case 'test-conn': P.api.testConnection(sui, P.settings.renderSettings); return true;
       case 'check-llama': P.api.checkLlamaHealth(sui, P.settings.renderSettings); return true;
+      case 'apply-preset': P.api.applyModelPreset(sui, P.settings.renderSettings, el.dataset.id); return true;
       case 'copy-fix': copyText(el.dataset.text, 'Ukaz je kopiran.'); return true;
       case 'set-theme': draft.theme = el.dataset.value; P.layout.applyTheme(); P.settings.renderSettings(); return true;
       case 'set-scale': draft.scale = +el.dataset.value; P.layout.applyScale(); P.settings.renderSettings(); return true;
