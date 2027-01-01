@@ -141,8 +141,12 @@
       return { k: 'read', t: target || name, r: lines.length ? `${lines.length} vrstic` : '', lines, denied };
     }
     if (name === 'write_file' || name === 'edit_file' || name === 'ast_edit_symbol' || name === 'ast_rename_symbol') {
-      const add = lines.filter((l) => l.startsWith('+') && !l.startsWith('+++')).length;
+      let add = lines.filter((l) => l.startsWith('+') && !l.startsWith('+++')).length;
       const del = lines.filter((l) => l.startsWith('-') && !l.startsWith('---')).length;
+      if (add === 0 && del === 0) {
+        const m = String(tc?.result || '').match(/Successfully wrote\s+(\d+)\s+line/i);
+        if (m) add = Number(m[1]);
+      }
       return { k: 'edit', t: target || name, add, del, lines, denied };
     }
     if (name === 'grep_search' || name === 'find_by_name' || name === 'web_search' || name === 'read_url') {
