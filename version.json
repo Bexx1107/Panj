@@ -1,17 +1,29 @@
 {
-  "version": "0.1.1",
+  "version": "0.1.2",
   "published_at": "2027-01-01",
   "channel": "stable",
-  "download_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.1/Panj.exe",
-  "daemon_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.1/panjd.exe",
-  "webview2_loader_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.1/WebView2Loader.dll",
-  "notes": "Panj v0.1.1 — diagnostika llama.cpp/Cvetka, prednastavitve Micka, utrjeno preverjanje poti in API napak.",
+  "download_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.2/Panj.exe",
+  "daemon_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.2/panjd.exe",
+  "webview2_loader_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.2/WebView2Loader.dll",
+  "notes": "Panj v0.1.2 — samodejna dnevna izdaja za Windows (Panj.exe + panjd.exe).",
   "changelog": [
+    {
+      "version": "0.1.2",
+      "date": "2027-01-01",
+      "title": "Panj v0.1.2 — posodobitev",
+      "tag": "LATEST",
+      "changes": [
+        "fix(ui): parse written line count for new write_file diffstat",
+        "fix(panj): align chat-mode prompt, shorten gguf model names, and render widgets inline",
+        "ui(i18n): replace feminine verb labels with neutral Slovenian phrasing",
+        "ui(about): generalize model copy, link Micka/Skorec, and read version dynamically"
+      ]
+    },
     {
       "version": "0.1.1",
       "date": "2027-01-01",
       "title": "Panj v0.1.1 — prednastavitve Micka in diagnostika llama.cpp",
-      "tag": "LATEST",
+      "tag": "PREVIOUS",
       "changes": [
         "Diagnostika za llama.cpp / Cvetko (GET/POST /api/panj/llama-health) s slovenskimi predlogi popravkov v zavihku Model",
         "Prednastavitve družine modelov Micka, podpora za lastne miselne oznake in enoklikovna pasica za Cvetka-R1-27B",
