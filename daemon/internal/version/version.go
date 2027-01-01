@@ -2,4 +2,4 @@
 package version
 
 // Current is the canonical semver string for the active release of Panj.
-const Current = "0.1.0"
+const Current = "0.1.1"

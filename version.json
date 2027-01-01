@@ -1,17 +1,29 @@
 {
-  "version": "0.1.0",
-  "published_at": "2026-12-15",
+  "version": "0.1.1",
+  "published_at": "2027-01-01",
   "channel": "stable",
-  "download_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.0/Panj.exe",
-  "daemon_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.0/panjd.exe",
-  "webview2_loader_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.0/WebView2Loader.dll",
-  "notes": "Panj v0.1.0 — prva javna različica za Windows (Panj.exe + panjd.exe).",
+  "download_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.1/Panj.exe",
+  "daemon_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.1/panjd.exe",
+  "webview2_loader_url": "https://github.com/Bexx1107/Panj/releases/download/v0.1.1/WebView2Loader.dll",
+  "notes": "Panj v0.1.1 — diagnostika llama.cpp/Cvetka, prednastavitve Micka, utrjeno preverjanje poti in API napak.",
   "changelog": [
+    {
+      "version": "0.1.1",
+      "date": "2027-01-01",
+      "title": "Panj v0.1.1 — prednastavitve Micka in diagnostika llama.cpp",
+      "tag": "LATEST",
+      "changes": [
+        "Diagnostika za llama.cpp / Cvetko (GET/POST /api/panj/llama-health) s slovenskimi predlogi popravkov v zavihku Model",
+        "Prednastavitve družine modelov Micka, podpora za lastne miselne oznake in enoklikovna pasica za Cvetka-R1-27B",
+        "Strukturirana ovojnica API napak, skupni dekoder JSON ter strožje preverjanje delovnih poti na Windows",
+        "Utrjen codeintel (ANSI sledi skladov, pokvarjene datoteke, generiki) in modularizirana struktura kode"
+      ]
+    },
     {
       "version": "0.1.0",
       "date": "2026-12-15",
       "title": "Panj v0.1.0 — prva izdaja za Windows",
-      "tag": "LATEST",
+      "tag": "PREVIOUS",
       "changes": [
         "Namizna aplikacija za Windows (Rust Wry/WebView2) in lokalni strežnik Go (panjd)",
         "Podpora za lokalno Cvetko prek llama.cpp (GGUF + mmproj), Ollama, LM Studio ter OpenAI, Anthropic in Google Gemini",

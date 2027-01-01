@@ -7,8 +7,8 @@ fn main() {
         res.set("FileDescription", "Panj — Slovenski AI agent");
         res.set("CompanyName", "Panj");
         res.set("LegalCopyright", "Copyright (c) 2026 Panj.");
-        res.set("FileVersion", "0.1.0.0");
-        res.set("ProductVersion", "0.1.0.0");
+        res.set("FileVersion", "0.1.1.0");
+        res.set("ProductVersion", "0.1.1.0");
         res.set("OriginalFilename", "Panj.exe");
         res.set("InternalName", "Panj");
 
