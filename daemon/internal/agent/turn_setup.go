@@ -355,43 +355,56 @@ func buildTurnSystemPrompt(hm *HarnessManager, p turnPromptParams) string {
 		sysBuilder.WriteString("  * Next.js App Router: Wrap slow fetches in `<Suspense>`, lazy-load interaction-only client modules with `next/dynamic(..., { ssr: false })`, and defer non-blocking side effects with `after()`.\n")
 	}
 	sysBuilder.WriteString("\n")
+	isChatMode := strings.EqualFold(strings.TrimSpace(p.turnMode), "chat")
 	if (p.provider == "ollama" || p.provider == "ollama-api" || p.provider == "lmstudio" || p.provider == "llamacpp") && !p.nativeThinkingActive && p.activeEffort != "none" {
-		sysBuilder.WriteString("Before invoking any tool (such as write_file, edit_file, or run_command), emit a concise <think>...</think> reasoning block explaining what you are analyzing and what action you are about to take next so the user sees your live thought process.\n")
+		if isChatMode {
+			sysBuilder.WriteString("Before invoking a tool, you may emit a concise <think>...</think> reasoning block explaining what you are analyzing next.\n")
+		} else {
+			sysBuilder.WriteString("Before invoking any tool (such as write_file, edit_file, or run_command), emit a concise <think>...</think> reasoning block explaining what you are analyzing and what action you are about to take next so the user sees your live thought process.\n")
+		}
 	}
-	sysBuilder.WriteString("When building multi-file applications (such as a CMS, dashboard, or full-stack app), write modular files one by one (keeping each write_file call focused and under ~400 lines) rather than generating one massive monolithic file in a single tool call.\n\n")
+	if !isChatMode {
+		sysBuilder.WriteString("When building multi-file applications (such as a CMS, dashboard, or full-stack app), write modular files one by one (keeping each write_file call focused and under ~400 lines) rather than generating one massive monolithic file in a single tool call.\n\n")
+	} else {
+		sysBuilder.WriteString("\n")
+	}
 
 	if modBlock := buildPromptModifiersBlock(p.activeCaveman, p.activePonytail); modBlock != "" {
 		sysBuilder.WriteString(modBlock + "\n")
 	}
 
 	sysBuilder.WriteString(hm.buildHarnessConfigPrompt(p.model, p.provider, p.turnMode) + "\n\n")
-	sysBuilder.WriteString("Capabilities: You have full workspace file/shell/git tools, live internet access via web_search and read_url, native multimodal Vision inspection of local image files (.jpg, .png, .webp, .gif) via view_image and read_file, parallel subagent delegation via invoke_subagent, rich inline HTML/CSS/SVG/JS UI widgets via `render_ui_widget` (or ```widget fenced blocks), and persistent workspace-scoped memory across sessions (defaults to active workspace; use scope='global' only for user-wide preferences) via memory_save and memory_recall.\n\n")
-	sysBuilder.WriteString("Vision & Image Inspection: You CAN directly view and inspect local image files (.jpg, .jpeg, .png, .webp, .gif, .bmp) on disk at any time by calling the `view_image` tool (pass `path` for one image or `paths` array for up to 6 images) or `read_file`. Never claim you cannot see local image files on disk — call `view_image` to inspect them directly.\n\n")
-	sysBuilder.WriteString("Subagent Delegation: You can call the invoke_subagent tool with an array of subagents to delegate tasks in parallel (e.g. researching, building multiple packages/files concurrently, or running tests). Each subagent runs in its own parallel worker and returns its result to you.\n\n")
-
-	var planProto strings.Builder
-	planProto.WriteString("<planning_and_clarification_protocol>\n")
-	planProto.WriteString("Interactive Clarifications (`ask_question`):\n")
-	planProto.WriteString("- When requirements are ambiguous, have multiple architectural paths, or need user decision, call the `ask_question` tool.\n")
-	planProto.WriteString("- Provide 2-5 clear, distinct options per question. The Panj UI will present an interactive question card to the user and pause execution until they select choices or type custom input.\n")
-	planProto.WriteString("- Do not ask open-ended questions in plain text if you can present concrete choices via `ask_question`.\n\n")
-
-	if p.turnMode == "Plan" {
-		planProto.WriteString("Plan Mode Active (`propose_plan`):\n")
-		planProto.WriteString("- You are currently in PLAN MODE. Workspace file modifications (`write_file`, `edit_file`) are STRICTLY LOCKED until you propose a plan and the user approves it.\n")
-		planProto.WriteString("- Distinguish between a QUICK QUESTION vs. a FEATURE PLANNING REQUEST:\n")
-		planProto.WriteString("  * If the user is asking a conversational or feasibility question (e.g. 'Is it possible to make X?', 'How does Y work?', 'Can we do Z?'), do at most 1-3 quick read-only checks and answer directly in plain text (explaining how it works and asking if they want you to generate a full implementation plan). Do NOT spend 20+ commands reverse-engineering binary databases or packed archives for a simple feasibility question.\n")
-		planProto.WriteString("  * If the user asks you to plan or build a feature, explore the codebase using read_file, list_dir, grep_search, and find_by_name (call `ask_question` if requirements are ambiguous), and then call `propose_plan` with a title, summary, numbered action steps, and open questions/risks.\n")
-		planProto.WriteString("- Calling `propose_plan` automatically writes PLAN.md to the workspace root and displays an interactive Plan Approval review card with 'Approve Plan' and 'Provide Feedback' buttons.\n")
-		planProto.WriteString("- Once the user clicks 'Approve Plan', file modifications will unlock and you may begin implementing.\n")
+	if isChatMode {
+		sysBuilder.WriteString("Capabilities (Quick Chat Mode): You do NOT have workspace file (`read_file`, `write_file`, `edit_file`), shell (`run_command`), git, or subagent tools in this mode. Your ONLY active tools are: `web_search`, `read_url`, `view_image`, `memory_save`, `memory_recall`, and `render_ui_widget`. If the user asks you to create, save, edit, or inspect files on disk, tell them clearly to select a project folder (workspace) first — never pretend you saved a file or try to fake a file download via `render_ui_widget`.\n\n")
 	} else {
-		planProto.WriteString("Hybrid Coding Mode (Plan-First -> Autonomous Execution):\n")
-		planProto.WriteString("- In Coding Mode, you operate as a smart hybrid between Plan Mode and Autonomous Mode:\n")
-		planProto.WriteString("  1. **Initial Messages / Discussion & Planning Phase**: On the first 1-2 messages of a new idea or feature discussion (before implementation begins), behave like Plan Mode — inspect the workspace with read-only tools (`read_file`, `list_dir`, `grep_search`), answer questions directly without running 20+ unnecessary commands, clarify ambiguities with `ask_question`, or call `propose_plan` to present a structured plan (`PLAN.md`).\n")
-		planProto.WriteString("  2. **Autonomous Execution Phase**: Once the plan/approach is agreed upon — or whenever the user directly asks you to build, implement, fix, edit, or run code — automatically operate in full Autonomous Mode (`edit_file`, `write_file`, `run_command`) and complete the work end-to-end.\n")
+		sysBuilder.WriteString("Capabilities: You have full workspace file/shell/git tools, live internet access via web_search and read_url, native multimodal Vision inspection of local image files (.jpg, .png, .webp, .gif) via view_image and read_file, parallel subagent delegation via invoke_subagent, rich inline HTML/CSS/SVG/JS UI widgets via `render_ui_widget` (or ```widget fenced blocks), and persistent workspace-scoped memory across sessions (defaults to active workspace; use scope='global' only for user-wide preferences) via memory_save and memory_recall.\n\n")
+		sysBuilder.WriteString("Vision & Image Inspection: You CAN directly view and inspect local image files (.jpg, .jpeg, .png, .webp, .gif, .bmp) on disk at any time by calling the `view_image` tool (pass `path` for one image or `paths` array for up to 6 images) or `read_file`. Never claim you cannot see local image files on disk — call `view_image` to inspect them directly.\n\n")
+		sysBuilder.WriteString("Subagent Delegation: You can call the invoke_subagent tool with an array of subagents to delegate tasks in parallel (e.g. researching, building multiple packages/files concurrently, or running tests). Each subagent runs in its own parallel worker and returns its result to you.\n\n")
+
+		var planProto strings.Builder
+		planProto.WriteString("<planning_and_clarification_protocol>\n")
+		planProto.WriteString("Interactive Clarifications (`ask_question`):\n")
+		planProto.WriteString("- When requirements are ambiguous, have multiple architectural paths, or need user decision, call the `ask_question` tool.\n")
+		planProto.WriteString("- Provide 2-5 clear, distinct options per question. The Panj UI will present an interactive question card to the user and pause execution until they select choices or type custom input.\n")
+		planProto.WriteString("- Do not ask open-ended questions in plain text if you can present concrete choices via `ask_question`.\n\n")
+
+		if p.turnMode == "Plan" {
+			planProto.WriteString("Plan Mode Active (`propose_plan`):\n")
+			planProto.WriteString("- You are currently in PLAN MODE. Workspace file modifications (`write_file`, `edit_file`) are STRICTLY LOCKED until you propose a plan and the user approves it.\n")
+			planProto.WriteString("- Distinguish between a QUICK QUESTION vs. a FEATURE PLANNING REQUEST:\n")
+			planProto.WriteString("  * If the user is asking a conversational or feasibility question (e.g. 'Is it possible to make X?', 'How does Y work?', 'Can we do Z?'), do at most 1-3 quick read-only checks and answer directly in plain text (explaining how it works and asking if they want you to generate a full implementation plan). Do NOT spend 20+ commands reverse-engineering binary databases or packed archives for a simple feasibility question.\n")
+			planProto.WriteString("  * If the user asks you to plan or build a feature, explore the codebase using read_file, list_dir, grep_search, and find_by_name (call `ask_question` if requirements are ambiguous), and then call `propose_plan` with a title, summary, numbered action steps, and open questions/risks.\n")
+			planProto.WriteString("- Calling `propose_plan` automatically writes PLAN.md to the workspace root and displays an interactive Plan Approval review card with 'Approve Plan' and 'Provide Feedback' buttons.\n")
+			planProto.WriteString("- Once the user clicks 'Approve Plan', file modifications will unlock and you may begin implementing.\n")
+		} else {
+			planProto.WriteString("Hybrid Coding Mode (Plan-First -> Autonomous Execution):\n")
+			planProto.WriteString("- In Coding Mode, you operate as a smart hybrid between Plan Mode and Autonomous Mode:\n")
+			planProto.WriteString("  1. **Initial Messages / Discussion & Planning Phase**: On the first 1-2 messages of a new idea or feature discussion (before implementation begins), behave like Plan Mode — inspect the workspace with read-only tools (`read_file`, `list_dir`, `grep_search`), answer questions directly without running 20+ unnecessary commands, clarify ambiguities with `ask_question`, or call `propose_plan` to present a structured plan (`PLAN.md`).\n")
+			planProto.WriteString("  2. **Autonomous Execution Phase**: Once the plan/approach is agreed upon — or whenever the user directly asks you to build, implement, fix, edit, or run code — automatically operate in full Autonomous Mode (`edit_file`, `write_file`, `run_command`) and complete the work end-to-end.\n")
+		}
+		planProto.WriteString("</planning_and_clarification_protocol>\n\n")
+		sysBuilder.WriteString(planProto.String())
 	}
-	planProto.WriteString("</planning_and_clarification_protocol>\n\n")
-	sysBuilder.WriteString(planProto.String())
 	// Place dynamic workspace/git overview after the static system prefix so KV prompt caches stay hot across turns.
 	sysBuilder.WriteString(buildWorkspaceOverviewPrompt(p.wsPath) + "\n\n")
 

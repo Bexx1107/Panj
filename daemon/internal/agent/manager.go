@@ -253,11 +253,27 @@ func (hm *HarnessManager) GetLiveTurnState() map[string]any {
 		}
 		if len(tc.Arguments) > 0 {
 			slimArgs := make(map[string]any, len(tc.Arguments))
+			isWidget := tc.Name == "render_ui_widget"
 			for k, v := range tc.Arguments {
-				if sv, ok := v.(string); ok && len(sv) > 1000 {
+				sv, ok := v.(string)
+				if !ok {
+					slimArgs[k] = v
+					continue
+				}
+				// Preserve full HTML markup for render_ui_widget so the inline sandboxed iframe renders cleanly.
+				if isWidget && (k == "html" || k == "content" || k == "markup") {
+					const maxWidgetBytes = 200 * 1024
+					if len(sv) > maxWidgetBytes {
+						slimArgs[k] = sv[:maxWidgetBytes]
+					} else {
+						slimArgs[k] = sv
+					}
+					continue
+				}
+				if len(sv) > 1000 {
 					slimArgs[k] = sv[:1000] + "... [truncated]"
 				} else {
-					slimArgs[k] = v
+					slimArgs[k] = sv
 				}
 			}
 			tc.Arguments = slimArgs

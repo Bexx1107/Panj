@@ -23,15 +23,23 @@
 
   const isCvetka = (name) => /cvetka/i.test(name || '');
 
+  // Strip local directory paths (Windows or POSIX) and trailing .gguf for clean UI labels.
+  const shortModelName = (raw) => {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const base = s.split(/[\\/]/).pop() || s;
+    return base.replace(/\.gguf$/i, '');
+  };
+
   const modelName = (s, id) => {
     const p = s.providers[id];
     if (PROVIDERS[id].local && isCvetka(p.model)) return 'Cvetka R1 27B';
-    return p.model || PROVIDERS[id].label;
+    return shortModelName(p.model) || PROVIDERS[id].label;
   };
 
   const providerReady = (s, id) => (PROVIDERS[id].local
     ? true
     : Boolean((s.providers[id].key || '').trim() && (s.providers[id].model || '').trim()));
 
-  P.providers = { PROVIDERS, FIELDS, isCvetka, modelName, providerReady };
+  P.providers = { PROVIDERS, FIELDS, isCvetka, shortModelName, modelName, providerReady };
 })();

@@ -272,7 +272,16 @@
     const parts = [];
     const thinking = String(snap.thinking || '').trim();
     if (thinking) parts.push({ t: 'think', sec: Math.max(1, Math.round(Number(snap.elapsed_s || 1))), text: thinking });
-    if (tcs.length) parts.push({ t: 'steps', items: tcs.map(P.bridge.toolCallToStep) });
+    if (tcs.length) {
+      parts.push({ t: 'steps', items: tcs.map(P.bridge.toolCallToStep) });
+      tcs.forEach((tc) => {
+        if (tc?.name !== 'render_ui_widget' || tc?.status === 'error') return;
+        const args = tc?.arguments || {};
+        const html = String(args.html || args.content || args.markup || '').trim();
+        if (!html) return;
+        parts.push({ t: 'widget', title: String(args.title || args.name || 'Interaktivni gradnik').trim(), html });
+      });
+    }
     if (snap.text) parts.push(...P.bridge.markdownToParts(snap.text));
     reply.parts = parts;
 

@@ -285,6 +285,13 @@
     const tcs = Array.isArray(turn.toolCalls) ? turn.toolCalls : (Array.isArray(turn.tool_calls) ? turn.tool_calls : []);
     if (tcs.length) {
       parts.push({ t: 'steps', items: tcs.map(toolCallToStep) });
+      tcs.forEach((tc) => {
+        if (tc?.name !== 'render_ui_widget' || tc?.status === 'error') return;
+        const args = tc?.arguments || {};
+        const html = String(args.html || args.content || args.markup || '').trim();
+        if (!html) return;
+        parts.push({ t: 'widget', title: String(args.title || args.name || 'Interaktivni gradnik').trim(), html });
+      });
     }
     parts.push(...markdownToParts(bodyText));
     const diffs = Array.isArray(turn.diffs) ? turn.diffs : [];

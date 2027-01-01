@@ -6,7 +6,7 @@
   const P = (window.Panj = window.Panj || {});
   const { $, esc, md, fmtK } = P.u;
   const { ico, hexFlower } = P.icons;
-  const { isCvetka } = P.providers;
+  const { isCvetka, shortModelName } = P.providers;
   const { dom, ui, live, activeConv, currentProject } = P.store;
 
   const STEP_KIND = {
@@ -88,6 +88,16 @@
             <div class="steps">${p.items.map(stepHtml).join('')}</div>
           </div>`;
       }
+      case 'widget': {
+        const wTitle = String(p.title || 'Interaktivni gradnik').trim();
+        const wHtml = String(p.html || '');
+        if (!wHtml.trim()) return '';
+        return `
+          <div class="widget-card">
+            <div class="widget-head"><span>${esc(wTitle)}</span><span class="widget-badge">HTML</span></div>
+            <iframe class="widget-frame" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" title="${esc(wTitle)}" srcdoc="${esc(wHtml)}"></iframe>
+          </div>`;
+      }
       case 'h':
         return `<h3 class="prose-h prose-h--${p.level || 2}">${md(p.text)}</h3>`;
       case 'hr':
@@ -116,7 +126,7 @@
 
   const approvalHtml = (m, idx) => `
     <div class="approval">
-      <div class="approval-head"><span class="step-ico mc-iris">${ico('terminal')}</span>Cvetka želi zagnati ukaz</div>
+      <div class="approval-head"><span class="step-ico mc-iris">${ico('terminal')}</span>Zahteva za zagon ukaza</div>
       <div class="approval-cmd">${esc(m.approval.cmd)}</div>
       <div class="approval-meta">V mapi ${esc(m.approval.cwd)} · časovna omejitev ${live().cmdTimeout} s</div>
       <div class="approval-actions">
@@ -191,7 +201,7 @@
       }
     }
     const activeModel = live().providers[live().provider]?.model || '';
-    const mName = String(m.model || activeModel || '').trim();
+    const mName = shortModelName(m.model || activeModel || '');
     const isCv = !mName || isCvetka(mName);
     const label = isCv ? 'Cvetka' : mName;
     const letter = isCv ? 'C' : mName.charAt(0).toUpperCase();
@@ -289,7 +299,7 @@
       $('#greeting').textContent = greeting();
       $('#empty-sub').textContent = p
         ? `Nov pogovor v projektu ${p.name}.`
-        : 'Kaj delamo danes? Cvetka teče na tvojem računalniku.';
+        : 'Kaj delamo danes? Izbrani model teče lokalno ali prek API-ja.';
     } else {
       dom.viewEmpty.hidden = true;
       dom.viewThread.hidden = false;
