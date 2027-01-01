@@ -10,11 +10,11 @@
   const { dom, ui, live, activeConv, currentProject } = P.store;
 
   const STEP_KIND = {
-    read: { ico: 'file', c: 'mc-sky', verb: 'Prebrala', file: true },
-    search: { ico: 'search', c: 'mc-tangerine', verb: 'Iskala' },
-    edit: { ico: 'edit', c: 'mc-amber', verb: 'Uredila', file: true },
-    run: { ico: 'terminal', c: 'mc-iris', verb: 'Zagnala' },
-    list: { ico: 'folder', c: 'mc-cobalt', verb: 'Pregledala' },
+    read: { ico: 'file', c: 'mc-sky', verb: 'Branje', file: true },
+    search: { ico: 'search', c: 'mc-tangerine', verb: 'Iskanje' },
+    edit: { ico: 'edit', c: 'mc-amber', verb: 'Urejanje', file: true },
+    run: { ico: 'terminal', c: 'mc-iris', verb: 'Zagon' },
+    list: { ico: 'folder', c: 'mc-cobalt', verb: 'Pregled' },
   };
 
   const diffstat = (a, d) => `<span class="diffstat"><span class="add">+${a}</span> <span class="del">−${d}</span></span>`;
@@ -63,11 +63,11 @@
     const counts = {};
     items.forEach((st) => { counts[st.k] = (counts[st.k] || 0) + 1; });
     const verbs = [
-      ['read', 'prebrala'],
-      ['search', 'iskala'],
-      ['edit', 'uredila'],
-      ['run', 'zagnala'],
-      ['list', 'pregledala'],
+      ['read', 'branje'],
+      ['search', 'iskanje'],
+      ['edit', 'urejanje'],
+      ['run', 'zagon'],
+      ['list', 'pregled'],
     ];
     const details = verbs.filter(([k]) => counts[k]).map(([k, v]) => `${v} ${counts[k]}`);
     return details.length ? `${countLabel} · ${details.join(', ')}` : countLabel;
@@ -77,7 +77,7 @@
     switch (p.t) {
       case 'think': {
         const isOpen = live().showThinking || ui.openBlocks.has(bkey);
-        const label = pending ? 'Razmišlja …' : `Razmišljala ${p.sec} s`;
+        const label = pending ? 'Razmišlja …' : `Razmislek (${p.sec} s)`;
         return `<div class="think" data-open="${isOpen ? 'true' : 'false'}"><button type="button" class="think-btn" data-act="toggle-think" data-bkey="${esc(bkey)}">${esc(label)} ${ico('chev')}</button><div class="think-body">${md(p.text)}</div></div>`;
       }
       case 'steps': {

@@ -7,7 +7,7 @@
   const { clockNow, uid } = P.u;
   const { getState, live, project, convById, activeConv, save } = P.store;
 
-  const PREVIEW_REPLY = 'Panj še ni povezan z modelom, zato je to samo predogled odgovora. Ko bo daemon zagnan, bo tukaj odgovorila Cvetka.';
+  const PREVIEW_REPLY = 'Panj še ni povezan z modelom, zato je to samo predogled odgovora. Ko bo daemon zagnan, bo tukaj odgovoril izbrani model.';
 
   const COMMAND_RULES = [
     [/git/i, 'git status'],
@@ -435,7 +435,7 @@
     if (!daemonOnline) {
       if (kind === 'deny') {
         msg.parts.push({ t: 'steps', items: [{ k: 'run', t: cmd, r: 'zavrnjeno', denied: true }] });
-        msg.parts.push({ t: 'p', text: 'Ukaza nisem zagnala. Povej, kako naj nadaljujem.' });
+        msg.parts.push({ t: 'p', text: 'Ukaz ni bil zagnan. Povej, kako naj nadaljujem.' });
       } else {
         runCommand(c, msg, cmd);
       }
