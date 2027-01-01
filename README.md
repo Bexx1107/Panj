@@ -5,18 +5,18 @@
 <h1 align="center">Panj</h1>
 
 <p align="center">
-  Slovenski namizni AI agent ter delovni prostor za pogovor in programiranje, zasnovan za lokalne modele (družina <strong>Micka / Cvetka</strong> prek <code>llama.cpp</code>), Ollama, LM Studio in oblačne API-je.
+  Slovenski namizni AI agent ter delovni prostor za pogovor in programiranje za <strong>poljubne lokalne in oblačne modele</strong> (<code>llama.cpp</code>, Ollama, LM Studio, OpenAI, Anthropic, Google Gemini) — z optimiziranimi profili za slovenske modele (<a href="https://micka-ai.si/">Micka / Cvetka</a>, <a href="https://huggingface.co/MediaAtlas/Skorec-35B-A3B-Slovenian">Škorec</a> idr.).
 </p>
 
 <p align="center">
   <img src="assets/screenshot.jpg" alt="Panj namizni vmesnik" width="900" />
 </p>
 
-## Kaj vključuje (`v0.1.0`)
+## Kaj vključuje
 
 - **Namizno okno in lokalni strežnik:** okno za Windows (`Panj.exe`, Rust + Wry/WebView2) ter lokalni strežnik Go (`panjd.exe` na `127.0.0.1:9758`).
-- **Profili modelov Micka:** en klik v nastavitvah uveljavi profil **Cvetka-R1-27B** (24k kontekst, temperatura 0,6, `top_p` 0,95, slikovni vhod in ločevanje miselnih blokov od odgovora).
-- **Podprti ponudniki modelov:** lokalni strežniki `llama.cpp` (GGUF + `mmproj` za slike), `Ollama` (lokalno ali v oblaku z API ključem) in `LM Studio`, ter `OpenAI`-združljivi API-ji, `Anthropic` in `Google Gemini`.
+- **Optimizirani profili za slovenske modele:** pripravljene prednastavitve za modele, kot sta [Cvetka-R1-27B (Micka)](https://micka-ai.si/) (24k kontekst, temperatura 0,6, `top_p` 0,95, slikovni vhod in ločevanje miselnih blokov od odgovora) in [Škorec-35B-A3B-Slovenian](https://huggingface.co/MediaAtlas/Skorec-35B-A3B-Slovenian).
+- **Podprti ponudniki modelov:** deluje s poljubnimi modeli prek lokalnih strežnikov `llama.cpp` (GGUF + `mmproj` za slike), `Ollama` (lokalno ali v oblaku z API ključem) in `LM Studio`, ter prek `OpenAI`-združljivih API-jev, `Anthropic` in `Google Gemini`.
 - **Projektni način in hitri pogovori:** delo z lokalno mapo projekta (branje in urejanje datotek, pregled sprememb/diffov, drevo datotek, terminal z možnostjo potrjevanja ali samodejnega izvajanja ukazov) ter ločeni hitri pogovori brez projekta.
 - **Orodja in razširitve:** spletno iskanje, pregledovanje priloženih slik, lokalni spomin med sejami, podpora za strežnike MCP in uporabniške veščine (*skills*).
 - **Kontekst in poraba:** samodejno preverjanje velikosti kontekstnega okna pri lokalnih strežnikih, razčlenitev konteksta, spremljanje porabljenih žetonov ter ročno in samodejno strnjevanje pogovora.
@@ -24,8 +24,8 @@
 
 ## Trenutno stanje in omejitve
 
-- Zgodnja različica (`v0.1.0`), trenutno zgrajena in preizkušena samo na Windows.
-- Iz družine Micka (CJVT UL) je na voljo **Cvetka** prek `llama.cpp`; ostali modeli (Zofka, Trezika, Gizela) še niso izdani.
+- Zgodnja izdaja, trenutno zgrajena in preizkušena samo na Windows.
+- Iz družine [Micka](https://micka-ai.si/) (CJVT UL) je trenutno na voljo **Cvetka** prek `llama.cpp`; ostali modeli družine (Zofka, Trezika, Gizela) še niso izdani.
 - Namestitveni program (*installer*) in terminalski CLI/TUI še nista vključena; za Windows je na voljo prenosljivi ZIP paket na strani [Releases](https://github.com/Bexx1107/Panj/releases/latest).
 
 ## Struktura repozitorija
@@ -45,7 +45,7 @@ panj/
 
 ## Prenos (Windows)
 
-Najnovejšo različico za Windows (`Panj-v0.1.0-win64.zip`, skupaj s `SHA256SUMS.txt`) prenesi s strani [GitHub Releases](https://github.com/Bexx1107/Panj/releases/latest), razpakiraj mapo in zaženi `Panj.exe`.
+Najnovejšo različico za Windows (prenosljivi ZIP paket skupaj s `SHA256SUMS.txt`) prenesi s strani [GitHub Releases](https://github.com/Bexx1107/Panj/releases/latest), razpakiraj mapo in zaženi `Panj.exe`.
 
 ## Gradnja iz izvorne kode (Windows)
 

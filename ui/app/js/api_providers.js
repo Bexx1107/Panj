@@ -241,6 +241,11 @@
     return req('DELETE', '/api/harness/usage');
   };
 
+  const getUpdateStatus = async () => {
+    if (!isOnline()) return null;
+    return req('GET', '/api/harness/updates');
+  };
+
   const checkUpdates = async () => {
     if (!isOnline()) return null;
     return req('POST', '/api/harness/updates/check', {});
@@ -286,6 +291,6 @@
 
   Object.assign(P.api, {
     testConnection, checkLlamaHealth, fetchModels, saveSettings, applyModelPreset, syncMode, syncProvider, syncCompaction,
-    fetchUsage, clearUsage, checkUpdates,
+    fetchUsage, clearUsage, getUpdateStatus, checkUpdates,
   });
 })();

@@ -12,7 +12,25 @@
   const { toast, openOverlay, closeOverlay, askConfirm, closePops } = P.uiHelpers;
 
   let settingsSection = 'models';
-  const sui = { test: null, llama: null, preset: null, update: null, showKey: false, fetchingModels: false, modelsErr: null, usage: null, usageLoading: false, usageErr: null };
+  const sui = { test: null, llama: null, preset: null, update: null, appVersion: '', versionLoaded: false, showKey: false, fetchingModels: false, modelsErr: null, usage: null, usageLoading: false, usageErr: null };
+
+  const fmtVersionLabel = () => (sui.appVersion ? sui.appVersion : 'najnovejša');
+
+  const loadAppVersion = async () => {
+    if (sui.versionLoaded || !P.api.isOnline()) return;
+    sui.versionLoaded = true;
+    try {
+      const res = await P.api.getUpdateStatus();
+      if (res && res.current_version) {
+        sui.appVersion = String(res.current_version).trim();
+        if (getDraft() && (settingsSection === 'updates' || settingsSection === 'about')) {
+          renderSettings();
+        }
+      }
+    } catch {
+      sui.versionLoaded = false;
+    }
+  };
 
   const fmtUsageTime = (unixSec) => {
     const ms = Number(unixSec || 0) * 1000;
@@ -322,7 +340,7 @@
       return `
         ${sectionHead('Posodobitve', 'Panj preveri posodobitve ob zagonu in jih namesti ob naslednjem zagonu.')}
         <div class="g-banner">
-          <span class="banner-state" data-state="${u ? u.state : ''}">${u && u.state === 'testing' ? hexFlower() : ico(u && u.state === 'ok' ? 'check' : 'info')}${esc(u ? u.msg : 'Različica 0.1.0 (predogled)')}</span>
+          <span class="banner-state" data-state="${u ? u.state : ''}">${u && u.state === 'testing' ? hexFlower() : ico(u && u.state === 'ok' ? 'check' : 'info')}${esc(u ? u.msg : `Različica ${fmtVersionLabel()}`)}</span>
           <button type="button" class="g-btn g-btn--matte g-btn--sm" data-act="check-updates" ${u && u.state === 'testing' ? 'disabled' : ''}>Preveri zdaj</button>
         </div>
         <div class="setting-group">${rowSwitch('autoUpdate', 'Samodejne posodobitve', 'Novo različico prenese v ozadju in preveri njen podpis SHA-256.')}</div>`;
@@ -330,10 +348,10 @@
     about: () => `
       <div class="about">
         <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><polygon class="logo-rim" points="12,2.2 20.5,7.1 20.5,16.9 12,21.8 3.5,16.9 3.5,7.1" /><polygon class="logo-cell" points="12,8 15.5,10 15.5,14 12,16 8.5,14 8.5,10" /></svg>
-        ${sectionHead('Panj 0.1.0', 'Slovenski lokalni AI harness za družino modelov Micka.')}
+        ${sectionHead(sui.appVersion ? `Panj ${esc(sui.appVersion)}` : 'Panj', 'Slovenski namizni AI agent za poljubne lokalne in oblačne modele — z optimiziranimi profili za slovenske modele.')}
         <div class="list-card" style="width:100%">
-          <div class="list-item"><div class="list-item-text"><b>Modeli Micka in Cvetka</b><span>CJVT, Univerza v Ljubljani · licenca Apache-2.0</span></div></div>
-          <div class="list-item"><div class="list-item-text"><b>Lokalno izvajanje</b><span>llama.cpp, Ollama ali LM Studio na tvojem računalniku</span></div></div>
+          <div class="list-item"><div class="list-item-text"><b>Slovenski modeli in prednastavitve</b><span>Vključno z <a href="https://micka-ai.si/" target="_blank" rel="noopener noreferrer">Micka / Cvetka</a> (CJVT UL, Apache-2.0), <a href="https://huggingface.co/MediaAtlas/Skorec-35B-A3B-Slovenian" target="_blank" rel="noopener noreferrer">Škorec</a> (MediaAtlas) in drugimi odprtimi modeli</span></div></div>
+          <div class="list-item"><div class="list-item-text"><b>Lokalno ali v oblaku</b><span>llama.cpp, Ollama, LM Studio ter OpenAI, Anthropic in Google Gemini</span></div></div>
           <div class="list-item"><div class="list-item-text"><b>Podatki</b><span>Pogovori in nastavitve ostanejo na tvojem računalniku</span></div></div>
         </div>
       </div>`,
@@ -557,10 +575,11 @@
     if (P.api.isOnline()) {
       try {
         const res = await P.api.checkUpdates();
+        if (res?.current_version) sui.appVersion = String(res.current_version).trim();
         if (res?.update_available) {
           sui.update = { state: 'info', msg: `Na voljo je posodobitev ${res.latest_version}.` };
         } else {
-          sui.update = { state: 'ok', msg: `Imaš najnovejšo različico (${res?.current_version || '0.1.0'}).` };
+          sui.update = { state: 'ok', msg: `Imaš najnovejšo različico (${fmtVersionLabel()}).` };
         }
       } catch (err) {
         sui.update = { state: 'err', msg: `Preverjanje ni uspelo: ${err.message}` };
@@ -569,7 +588,7 @@
       return;
     }
     setTimeout(() => {
-      sui.update = { state: 'ok', msg: 'Imaš najnovejšo različico (0.1.0).' };
+      sui.update = { state: 'ok', msg: `Imaš najnovejšo različico (${fmtVersionLabel()}).` };
       if (getDraft() && settingsSection === 'updates') renderSettings();
     }, 1200);
   };
@@ -627,7 +646,7 @@
   P.settings = {
     sui,
     getSection: () => settingsSection,
-    setSection: (sec) => { settingsSection = sec; renderSettings(); if (sec === 'usage') loadUsage(); else if (sec === 'models') maybeFetchModels(); },
+    setSection: (sec) => { settingsSection = sec; renderSettings(); if (sec === 'usage') loadUsage(); else if (sec === 'models') maybeFetchModels(); else if (sec === 'updates' || sec === 'about') loadAppVersion(); },
     openSettings, closeSettings, saveSettings, renderSettings, maybeFetchModels,
     openMcpEditor, openSkillEditor, addAllow, resetDemo, checkUpdates,
     loadUsage, clearUsageLog, copyUsageReport,
