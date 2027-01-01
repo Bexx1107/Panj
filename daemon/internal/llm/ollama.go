@@ -192,6 +192,12 @@ func streamOllama(ctx context.Context, opts ChatOptions, cb StreamCallbacks) (*C
 		if opts.MaxTokens > 0 {
 			optionsMap["num_predict"] = opts.MaxTokens
 		}
+		if opts.Temperature > 0 {
+			optionsMap["temperature"] = opts.Temperature
+		}
+		if opts.TopP > 0 {
+			optionsMap["top_p"] = opts.TopP
+		}
 
 		payload := map[string]any{
 			"model":    opts.Model,
@@ -383,7 +389,7 @@ func streamOllama(ctx context.Context, opts ChatOptions, cb StreamCallbacks) (*C
 	}
 	defer resp.Body.Close()
 
-	parser := NewThinkStreamParser(cb)
+	parser := NewThinkStreamParser(cb).WithTags(opts.ThinkOpenTag, opts.ThinkCloseTag)
 	result := &ChatResult{}
 	scanner := bufio.NewScanner(resp.Body)
 	// Allow large tokens buffer

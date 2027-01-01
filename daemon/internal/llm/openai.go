@@ -244,9 +244,16 @@ func streamOpenAICompat(ctx context.Context, opts ChatOptions, cb StreamCallback
 	}
 	if opts.Provider == "llamacpp" {
 		payload["stop"] = []string{"\nuser\n", "\nmodel\n", "\nsystem\n", "⸢/TURN⸥", "⸢TURN⸥", "<end_of_turn>"}
+	}
+	// Sampling parameters: llama.cpp and LM Studio keep a low built-in default
+	// unless a preset or the user supplies explicit temperature / top_p values.
+	if opts.Temperature > 0 {
+		payload["temperature"] = opts.Temperature
+	} else if opts.Provider == "llamacpp" || opts.Provider == "lmstudio" {
 		payload["temperature"] = 0.2
-	} else if opts.Provider == "lmstudio" {
-		payload["temperature"] = 0.2
+	}
+	if opts.TopP > 0 {
+		payload["top_p"] = opts.TopP
 	}
 	if opts.MaxTokens > 0 {
 		lowerModel := strings.ToLower(opts.Model)
@@ -390,7 +397,7 @@ func streamOpenAICompat(ctx context.Context, opts ChatOptions, cb StreamCallback
 		return nil, fmt.Errorf("%s API error (%d): %s", opts.Provider, resp.StatusCode, string(errBytes))
 	}
 
-	parser := NewThinkStreamParser(cb)
+	parser := NewThinkStreamParser(cb).WithTags(opts.ThinkOpenTag, opts.ThinkCloseTag)
 	result := &ChatResult{}
 
 	type toolCallDeltaBuilder struct {

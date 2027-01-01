@@ -243,6 +243,12 @@ func streamAnthropic(ctx context.Context, opts ChatOptions, cb StreamCallbacks) 
 		if len(opts.Tools) > 0 {
 			payload["tools"] = prepareAnthropicTools(opts.Tools)
 		}
+		// Anthropic advises against setting temperature and top_p together.
+		if opts.Temperature > 0 {
+			payload["temperature"] = opts.Temperature
+		} else if opts.TopP > 0 {
+			payload["top_p"] = opts.TopP
+		}
 
 		if mode == "adaptive_with_effort" && curEffort != "none" {
 			payload["thinking"] = map[string]any{
@@ -364,7 +370,7 @@ func streamAnthropic(ctx context.Context, opts ChatOptions, cb StreamCallbacks) 
 			return nil, "", "", "", fmt.Errorf("anthropic API error (%d): %s", resp.StatusCode, string(errBytes))
 		}
 
-		parser := NewThinkStreamParser(cb)
+		parser := NewThinkStreamParser(cb).WithTags(opts.ThinkOpenTag, opts.ThinkCloseTag)
 		result := &ChatResult{}
 
 		type anthropicToolBuilder struct {

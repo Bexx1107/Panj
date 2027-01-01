@@ -48,6 +48,10 @@ type ChatOptions struct {
 	ContextWindowOverride int               `json:"context_window_override,omitempty"`
 	MaxTokens             int               `json:"max_tokens,omitempty"`
 	ReasoningEffort       string            `json:"reasoning_effort,omitempty"` // "auto", "low", "medium", "high", "max", "none"
+	Temperature           float64           `json:"temperature,omitempty"`      // 0 = provider default
+	TopP                  float64           `json:"top_p,omitempty"`            // 0 = provider default
+	ThinkOpenTag          string            `json:"think_open_tag,omitempty"`   // optional custom reasoning open tag (e.g. "<think>")
+	ThinkCloseTag         string            `json:"think_close_tag,omitempty"`  // optional custom reasoning close tag (e.g. "</think>")
 	OllamaBaseURL         string            `json:"ollama_base_url,omitempty"`
 	OllamaAPIBaseURL      string            `json:"ollama_api_base_url,omitempty"`
 	APIKeys               map[string]string `json:"api_keys,omitempty"`
@@ -604,11 +608,64 @@ type ThinkStreamParser struct {
 	thoughtParaCount   int
 	content            strings.Builder
 	thinking           strings.Builder
+	openTag            string
+	closeTag           string
 }
 
 // NewThinkStreamParser creates a new ThinkStreamParser.
 func NewThinkStreamParser(cb StreamCallbacks) *ThinkStreamParser {
-	return &ThinkStreamParser{cb: cb}
+	return &ThinkStreamParser{cb: cb, openTag: openThinkTag, closeTag: closeThinkTag}
+}
+
+// WithTags configures custom reasoning delimiter tags (e.g. "<reasoning>" and
+// "</reasoning>"). Empty values keep the built-in  thinking/</think> tags.
+// The tags are normalized into the canonical pair during streaming so custom
+// delimiters, partial chunks and tool calls all follow the same code path.
+func (p *ThinkStreamParser) WithTags(open, close string) *ThinkStreamParser {
+	open = strings.TrimSpace(open)
+	close = strings.TrimSpace(close)
+	if open != "" {
+		p.openTag = open
+	}
+	if close != "" {
+		p.closeTag = close
+	}
+	if p.openTag == "" {
+		p.openTag = openThinkTag
+	}
+	if p.closeTag == "" {
+		p.closeTag = closeThinkTag
+	}
+	return p
+}
+
+// normalizeTags maps custom delimiters and model-specific aliases to the
+// canonical  thinking/</think> pair.
+func (p *ThinkStreamParser) normalizeTags(s string) string {
+	if p.openTag != "" && p.openTag != openThinkTag && strings.Contains(s, p.openTag) {
+		s = strings.ReplaceAll(s, p.openTag, openThinkTag)
+	}
+	if p.closeTag != "" && p.closeTag != closeThinkTag && strings.Contains(s, p.closeTag) {
+		s = strings.ReplaceAll(s, p.closeTag, closeThinkTag)
+	}
+	return normalizeThinkTags(s)
+}
+
+// partialTagSuffixLen returns how many trailing bytes of s could be the start
+// of a known tag (including custom delimiters configured via WithTags).
+func (p *ThinkStreamParser) partialTagSuffixLen(s string) int {
+	keep := partialTagSuffixLen(s)
+	for _, tag := range []string{p.openTag, p.closeTag} {
+		if tag == "" || tag == openThinkTag || tag == closeThinkTag {
+			continue
+		}
+		for i := 1; i < len(tag) && i <= len(s); i++ {
+			if strings.HasPrefix(tag, s[len(s)-i:]) && i > keep {
+				keep = i
+			}
+		}
+	}
+	return keep
 }
 
 func (p *ThinkStreamParser) emitContent(chunk string) {
@@ -711,7 +768,7 @@ func (p *ThinkStreamParser) FeedContent(text string) {
 	if text == "" {
 		return
 	}
-	p.buf = normalizeThinkTags(p.buf + text)
+	p.buf = p.normalizeTags(p.buf + text)
 
 	if p.stage == stageInit {
 		trimmed := strings.TrimLeft(p.buf, " \t\r\n")
@@ -734,7 +791,7 @@ func (p *ThinkStreamParser) FeedContent(text string) {
 		if len(trimmed) <= 8 && (strings.HasPrefix("thought\n", trimmed) || strings.HasPrefix("thought ", trimmed) || strings.HasPrefix("thought\r\n", trimmed)) {
 			return
 		}
-		if partialTagSuffixLen(trimmed) == len(trimmed) {
+		if p.partialTagSuffixLen(trimmed) == len(trimmed) {
 			return
 		}
 		p.stage = stageTagStream
@@ -801,7 +858,7 @@ func (p *ThinkStreamParser) drainPlainThought(flush bool) {
 				p.plainParaConfirmed = false
 				return
 			}
-			keep := partialTagSuffixLen(p.plainBuf)
+			keep := p.partialTagSuffixLen(p.plainBuf)
 			if keep == 0 && strings.HasSuffix(p.plainBuf, "\n") {
 				keep = 1
 			}
@@ -872,7 +929,7 @@ func (p *ThinkStreamParser) drainTagStream() {
 				continue
 			}
 
-			keep := partialTagSuffixLen(p.buf)
+			keep := p.partialTagSuffixLen(p.buf)
 			emitLen := len(p.buf) - keep
 			if emitLen > 0 {
 				p.emitContent(p.buf[:emitLen])
@@ -890,7 +947,7 @@ func (p *ThinkStreamParser) drainTagStream() {
 				continue
 			}
 
-			keep := partialTagSuffixLen(p.buf)
+			keep := p.partialTagSuffixLen(p.buf)
 			emitLen := len(p.buf) - keep
 			if emitLen > 0 {
 				p.FeedThinking(p.buf[:emitLen])

@@ -170,6 +170,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/panj/provider-models", s.handleProviderModels)
 	mux.HandleFunc("GET /api/panj/llama-health", s.handleLlamaHealth)
 	mux.HandleFunc("POST /api/panj/llama-health", s.handleLlamaHealth)
+	mux.HandleFunc("GET /api/panj/model-presets", s.handleListModelPresets)
+	mux.HandleFunc("POST /api/panj/model-presets/apply", s.handleApplyModelPreset)
 
 	// 4. State & Turn Control
 	mux.HandleFunc("GET /api/harness/state", s.handleGetState)

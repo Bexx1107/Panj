@@ -85,9 +85,6 @@ func (s *Server) llamaHealthOptions(req llamaHealthRequest) health.LlamaCppOptio
 		VisionEnabled:   true,
 		OverrideContext: req.OverrideContext,
 	}
-	if req.Vision != nil {
-		opts.VisionEnabled = *req.Vision
-	}
 	if s.Settings != nil {
 		if opts.BaseURL == "" {
 			opts.BaseURL = strings.TrimSpace(s.Settings.LlamaCppBaseURL)
@@ -98,6 +95,11 @@ func (s *Server) llamaHealthOptions(req llamaHealthRequest) health.LlamaCppOptio
 		if !req.OverrideSet {
 			opts.OverrideContext = s.Settings.ContextWindowOverride
 		}
+		// The "Slikovni vhod" toggle (set by presets) is the saved default.
+		opts.VisionEnabled = s.Settings.VisionEnabled
+	}
+	if req.Vision != nil {
+		opts.VisionEnabled = *req.Vision
 	}
 	return opts
 }

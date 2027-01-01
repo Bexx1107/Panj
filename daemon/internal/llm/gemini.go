@@ -226,6 +226,12 @@ func streamGemini(ctx context.Context, opts ChatOptions, cb StreamCallbacks) (*C
 		}
 		genCfg["maxOutputTokens"] = maxOut
 	}
+	if opts.Temperature > 0 {
+		genCfg["temperature"] = opts.Temperature
+	}
+	if opts.TopP > 0 {
+		genCfg["topP"] = opts.TopP
+	}
 
 	lowerModel := strings.ToLower(opts.Model)
 	effort := NormalizeEffort(opts.ReasoningEffort)
@@ -352,7 +358,7 @@ func streamGemini(ctx context.Context, opts ChatOptions, cb StreamCallbacks) (*C
 		return nil, fmt.Errorf("gemini API error (%d): %s", resp.StatusCode, string(errBytes))
 	}
 
-	parser := NewThinkStreamParser(cb)
+	parser := NewThinkStreamParser(cb).WithTags(opts.ThinkOpenTag, opts.ThinkCloseTag)
 	result := &ChatResult{}
 
 	type geminiChunk struct {
