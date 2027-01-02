@@ -41,6 +41,12 @@
       case 'open-settings': P.settings.openSettings(el.dataset.section); return true;
       case 'close-settings': P.settings.closeSettings(); return true;
       case 'save-settings': P.settings.saveSettings(); return true;
+      case 'open-onboarding': P.settings.closeSettings(); P.onboarding.open(); return true;
+      case 'onboard-refresh': P.onboarding.probe(); return true;
+      case 'onboard-apply': P.onboarding.apply(); return true;
+      case 'onboard-skip': P.onboarding.skip(); return true;
+      case 'onboard-pick': P.onboarding.pick(el); return true;
+      case 'onboard-settings': P.onboarding.close(); P.settings.openSettings('models'); return true;
       case 'win-minimize':
         if (!postWindowIPC('window_minimize')) toast('Gumbi okna delujejo v namizni aplikaciji Panj.');
         return true;
@@ -355,6 +361,7 @@
 
     // Backdrop clicks close the top overlay
     if (e.target === dom.confirmEl) { closeConfirm(); return; }
+    if (e.target === dom.onboardEl) { P.onboarding.skip(); return; }
     if (e.target === dom.dialogEl) { P.dialogs.closeDialog(); return; }
     if (e.target === dom.paletteEl) { P.palette.closePalette(); return; }
     if (e.target === dom.settingsEl) { P.settings.closeSettings(); return; }
@@ -414,6 +421,7 @@
     const pops = [dom.popAttach, dom.popSuggest, dom.popCtx, dom.modelPick].some((p) => p.dataset.open === 'true') || $('.g-dropdown[data-open="true"]');
     if (pops) { closePops(); return; }
     if (isOpen(dom.confirmEl)) { closeConfirm(); return; }
+    if (isOpen(dom.onboardEl)) { P.onboarding.skip(); return; }
     if (isOpen(dom.dialogEl)) { P.dialogs.closeDialog(); return; }
     if (isOpen(dom.paletteEl)) { P.palette.closePalette(); return; }
     if (isOpen(dom.settingsEl)) { P.settings.closeSettings(); return; }
@@ -463,5 +471,5 @@
   P.layout.applyLayout();
   renderAll();
   P.thread.scrollBottom();
-  P.api.bootstrap();
+  P.api.bootstrap().then(() => P.onboarding.maybeAutoOpen());
 })();

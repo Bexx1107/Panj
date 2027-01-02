@@ -481,6 +481,55 @@
   white-space: nowrap;
 }
 
+/* First-run wizard */
+.onboard .dialog-foot > .g-btn:first-child {
+  margin-right: auto;
+}
+
+.onboard-options .list-item {
+  align-items: flex-start;
+}
+
+.onboard-options .list-item-text span {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.45;
+}
+
+.onboard-options .fix-cmd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  min-width: 0;
+}
+
+.onboard-options .fix-cmd code {
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.onboard-models {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.onboard-models .g-btn[aria-pressed='true'] {
+  border-color: var(--honey-line);
+  background: var(--honey-bg);
+  color: var(--honey-fg);
+}
+
+.onboard-detail {
+  font-size: 0.76rem;
+  color: var(--fg-muted);
+  line-height: 1.5;
+}
+
 /* Generic dialog */
 .dialog {
   width: min(520px, 100%);

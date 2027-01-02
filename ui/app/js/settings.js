@@ -174,6 +174,10 @@
         ${fields.join('')}
         <div class="g-banner">${banner}<button type="button" class="g-btn g-btn--matte g-btn--sm" data-act="test-conn" ${t && t.state === 'testing' ? 'disabled' : ''}>Preizkusi povezavo</button></div>
         ${id === 'llamacpp' ? llamaHealthBlock() : ''}
+        <div class="g-banner">
+          <span class="banner-state">${ico('hex')}Čarovnik za prvi zagon preveri, kateri lokalni strežnik že teče, in nastavi model v enem koraku.</span>
+          <button type="button" class="g-btn g-btn--matte g-btn--sm" data-act="open-onboarding">Zaženi čarovnik</button>
+        </div>
         <div class="setting-group">
           ${id === 'llamacpp' || id === 'ollama' ? rowSwitch('vision', 'Slikovni vhod', 'Cvetka bere slike, skenirane dokumente in račune.') : ''}
           ${rowSwitch('fallback', 'Rezervni ponudnik', 'Če izbrani ponudnik ne odgovori, uporabi drugega.')}

@@ -82,6 +82,7 @@
     dialogEl: $('#dialog'),
     paletteEl: $('#palette'),
     confirmEl: $('#confirm'),
+    onboardEl: $('#onboarding'),
     ctxMenu: $('#ctx-menu'),
     toastHost: $('#toast-host'),
   };
