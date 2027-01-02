@@ -119,7 +119,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			strings.HasPrefix(path, "/matte-material/") ||
 			path == "/api/health" || path == "/api/status" ||
 			path == "/api/harness/raw" || path == "/api/panj/provider-models" ||
-			path == "/api/panj/llama-health" {
+			path == "/api/panj/llama-health" || path == "/api/panj/onboarding" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -170,6 +170,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/panj/provider-models", s.handleProviderModels)
 	mux.HandleFunc("GET /api/panj/llama-health", s.handleLlamaHealth)
 	mux.HandleFunc("POST /api/panj/llama-health", s.handleLlamaHealth)
+	mux.HandleFunc("GET /api/panj/onboarding", s.handleOnboardingProbe)
+	mux.HandleFunc("POST /api/panj/onboarding/apply", s.handleApplyOnboarding)
 	mux.HandleFunc("GET /api/panj/model-presets", s.handleListModelPresets)
 	mux.HandleFunc("POST /api/panj/model-presets/apply", s.handleApplyModelPreset)
 
