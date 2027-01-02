@@ -20,6 +20,7 @@
 - **Projektni način in hitri pogovori:** delo z lokalno mapo projekta (branje in urejanje datotek, pregled sprememb/diffov, drevo datotek, terminal z možnostjo potrjevanja ali samodejnega izvajanja ukazov) ter ločeni hitri pogovori brez projekta.
 - **Orodja in razširitve:** spletno iskanje, pregledovanje priloženih slik, lokalni spomin med sejami, podpora za strežnike MCP in uporabniške veščine (*skills*).
 - **Kontekst in poraba:** samodejno preverjanje velikosti kontekstnega okna pri lokalnih strežnikih, razčlenitev konteksta, spremljanje porabljenih žetonov ter ročno in samodejno strnjevanje pogovora.
+- **Čarovnik za prvi zagon:** ob prvem zagonu Panj preveri, ali na računalniku že teče `llama.cpp`, Ollama ali LM Studio, in uporabnika v enem koraku pripelje do delujočega pogovora — s kratkimi navodili, kaj zagnati, če noben strežnik še ne teče.
 - **Slovenski vmesnik:** vmesnik v slovenščini, svetla in temna tema ter vgrajen slovenski črkovalnik (`sl-SI`).
 
 ## Trenutno stanje in omejitve
@@ -62,3 +63,20 @@ cd ..
 ## Povezava z modelom
 
 Panj se privzeto poveže na lokalni `llama.cpp` strežnik na `http://127.0.0.1:8080`. V **Nastavitvah** (`Ctrl+,`) lahko kadar koli preklopiš na Ollama, LM Studio ali API ključ za zunanje ponudnike.
+
+### Čarovnik za prvi zagon
+
+Ob zagonu Panj preveri tri lokalne strežnike hkrati (`llama.cpp` na `127.0.0.1:8080`, Ollama na `127.0.0.1:11434`, LM Studio na `127.0.0.1:1234`) in iz rezultata sestavi naslednji korak:
+
+- **Pripravljen model** — gumb »Začni pogovor« izbrani strežnik shrani v nastavitve in zanj uveljavi pripravljeni profil (npr. Cvetka), nato odpre nov pogovor.
+- **Strežnik teče, modela še ni** — prikaže ukaz za prenos oziroma nalaganje modela (npr. `ollama pull llama3.2`) in gumb »Znova preveri«.
+- **Nič ne teče** — pove, kaj zagnati, in ponudi preskok na ročne nastavitve.
+
+Če je shranjena nastavitev že delujoča, se čarovnik ne odpre samodejno; kadar koli ga zaženeš v **Nastavitvah › Modeli**.
+
+Strežniku sta na voljo dve točki:
+
+| Točka | Namen |
+| --- | --- |
+| `GET /api/panj/onboarding` | Preveri lokalne strežnike in vrne poročilo z možnostmi, priporočilom in naslednjim korakom (`chat`, `start`, `install`). |
+| `POST /api/panj/onboarding/apply` | Shrani izbrani lokalni strežnik in model (`{"provider": "ollama", "model": "llama3.2:latest"}`) ter po potrebi uveljavi profil modela. |
